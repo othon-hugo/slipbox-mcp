@@ -27,3 +27,7 @@ htmlcov/
 *.swo
 *~
 .DS_Store
+
+# Other cache files
+.ruff_cache
+.uv-cache/
