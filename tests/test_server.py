@@ -3,6 +3,7 @@ Tests for FastMCP server endpoints and tool execution.
 """
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -11,13 +12,13 @@ from slipbox_mcp.server import create_server
 
 
 @pytest.fixture
-def mcp_server(temp_vault_dir: Path):
+def mcp_server(temp_vault_dir: Path) -> Any:
     config = SlipboxConfig(root_path=temp_vault_dir)
     return create_server(config=config)
 
 
 @pytest.mark.asyncio
-async def test_create_server_initializes_tools_and_resources(mcp_server) -> None:
+async def test_create_server_initializes_tools_and_resources(mcp_server: Any) -> None:
     # Arrange & Act
     tools = await mcp_server.list_tools()
     tool_names = {tool.name for tool in tools}
@@ -33,7 +34,7 @@ async def test_create_server_initializes_tools_and_resources(mcp_server) -> None
 
 
 @pytest.mark.asyncio
-async def test_search_notes_tool_returns_matching_results(mcp_server) -> None:
+async def test_search_notes_tool_returns_matching_results(mcp_server: Any) -> None:
     # Arrange & Act
     result = await mcp_server.call_tool(
         name="search_notes",
@@ -48,7 +49,7 @@ async def test_search_notes_tool_returns_matching_results(mcp_server) -> None:
 
 
 @pytest.mark.asyncio
-async def test_create_and_get_note_tools_execute_successfully(mcp_server) -> None:
+async def test_create_and_get_note_tools_execute_successfully(mcp_server: Any) -> None:
     # Arrange
     create_args = {
         "title": "Nova Nota MCP",
@@ -78,7 +79,7 @@ async def test_create_and_get_note_tools_execute_successfully(mcp_server) -> Non
 
 @pytest.mark.asyncio
 async def test_list_tags_and_get_vault_stats_tools_execute_successfully(
-    mcp_server,
+    mcp_server: Any,
 ) -> None:
     # Arrange & Act
     tags_result = await mcp_server.call_tool(

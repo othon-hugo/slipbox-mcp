@@ -5,10 +5,7 @@ Exposes MCP tools and resources for searching, viewing, creating, and updating n
 
 from typing import Any, Final
 
-try:
-    from mcp.server.mcpserver import MCPServer
-except ImportError:
-    from mcp.server.fastmcp import FastMCP as MCPServer
+from mcp.server.mcpserver import MCPServer
 
 from slipbox_mcp.config import SlipboxConfig
 from slipbox_mcp.models import (
@@ -30,7 +27,6 @@ SERVER_NAME: Final[str] = "slipbox-mcp"
 
 
 # [Public Server Factory]
-
 
 def create_server(config: SlipboxConfig | None = None) -> MCPServer:
     """Creates and configures the MCP server instance for Slipbox."""

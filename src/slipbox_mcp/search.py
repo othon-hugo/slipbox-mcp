@@ -165,14 +165,14 @@ class SlipboxSearchEngine:
             incoming: dict[str, int] = {n.id: 0 for n in all_vault_notes}
             for n in all_vault_notes:
                 for link in n.wikilinks:
-                    for target in all_vault_notes:
+                    for target_note in all_vault_notes:
                         if (
-                            link == target.id
-                            or link == target.frontmatter.title
-                            or link == Path(target.relative_path).name
-                            or link == Path(target.relative_path).stem
+                            link == target_note.id
+                            or link == target_note.frontmatter.title
+                            or link == Path(target_note.relative_path).name
+                            or link == Path(target_note.relative_path).stem
                         ):
-                            incoming[target.id] += 1
+                            incoming[target_note.id] += 1
 
             return [
                 n for n in notes if len(n.wikilinks) == 0 and incoming.get(n.id, 0) == 0
