@@ -138,45 +138,47 @@ class SlipboxSearchEngine:
 
         if links_to:
             target = links_to.strip().removesuffix(".md")
+            target_lower = target.lower()
+            referencing_ids = (
+                self._vault.incoming_links.get(links_to)
+                or self._vault.incoming_links.get(target)
+                or self._vault.incoming_links.get(target_lower)
+                or set()
+            )
             return [
                 n
                 for n in notes
-                if any(target == link or target in link for link in n.wikilinks)
+                if n.id in referencing_ids
+                or any(
+                    target == link
+                    or target_lower == link.lower()
+                    or target_lower in link.lower()
+                    for link in n.wikilinks
+                )
             ]
 
         if links_from:
             source_doc = self._vault.get_note(identifier=links_from)
             if not source_doc:
                 return []
-            referenced_targets = set(source_doc.wikilinks)
+            referenced_targets = {
+                link.strip().removesuffix(".md").lower()
+                for link in source_doc.wikilinks
+            }
             return [
                 n
                 for n in notes
                 if (
-                    n.id in referenced_targets
-                    or n.frontmatter.title in referenced_targets
-                    or Path(n.relative_path).name in referenced_targets
-                    or Path(n.relative_path).stem in referenced_targets
+                    n.id.lower() in referenced_targets
+                    or n.frontmatter.title.lower() in referenced_targets
+                    or Path(n.relative_path).name.lower() in referenced_targets
+                    or Path(n.relative_path).stem.lower() in referenced_targets
                 )
             ]
 
         if orphans_only:
-            all_vault_notes = self._vault.load_all_notes(folder=NoteFolder.ALL)
-            incoming: dict[str, int] = {n.id: 0 for n in all_vault_notes}
-            for n in all_vault_notes:
-                for link in n.wikilinks:
-                    for target_note in all_vault_notes:
-                        if (
-                            link == target_note.id
-                            or link == target_note.frontmatter.title
-                            or link == Path(target_note.relative_path).name
-                            or link == Path(target_note.relative_path).stem
-                        ):
-                            incoming[target_note.id] += 1
-
-            return [
-                n for n in notes if len(n.wikilinks) == 0 and incoming.get(n.id, 0) == 0
-            ]
+            orphan_ids = self._vault.orphan_ids
+            return [n for n in notes if n.id in orphan_ids]
 
         return notes
 

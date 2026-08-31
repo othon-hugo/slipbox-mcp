@@ -54,21 +54,42 @@ class SlipboxVault:
     def __init__(self, config: SlipboxConfig) -> None:
         self._config: SlipboxConfig = config
         self._config.ensure_directories_exist()
+        
+        # [In-Memory Cache & Indices]
+        self._cache: dict[Path, tuple[int, NoteDocument]] = {}
+        self._id_map: dict[str, NoteDocument] = {}
+        self._path_map: dict[str, NoteDocument] = {}
+        self._incoming_links: dict[str, set[str]] = {}
+        self._target_to_note_id: dict[str, str] = {}
+        self._tag_counter: Counter[str] = Counter()
+        self._language_counter: Counter[str] = Counter()
+        self._orphan_ids: set[str] = set()
+        self._indices_built: bool = False
 
     @property
     def config(self) -> SlipboxConfig:
         """The configuration settings for this vault."""
         return self._config
 
-    # [Public Query Methods]
+    @property
+    def incoming_links(self) -> dict[str, set[str]]:
+        """Index of incoming backlinks mapped to source note IDs."""
+        self.sync_index()
+        return self._incoming_links
 
-    def load_all_notes(
-        self,
-        folder: NoteFolder | str = NoteFolder.ALL,
-    ) -> list[NoteDocument]:
-        """Scans the vault and parses all matching notes."""
-        target_dirs = self._resolve_target_directories(folder=folder)
-        notes: list[NoteDocument] = []
+    @property
+    def orphan_ids(self) -> set[str]:
+        """Set of note IDs identified as orphans (no in/out connections)."""
+        self.sync_index()
+        return self._orphan_ids
+
+    # [Index Synchronization & Invalidation]
+
+    def sync_index(self, force: bool = False) -> None:
+        """Incrementally syncs the in-memory cache with the filesystem based on mtime."""
+        target_dirs = self._resolve_target_directories(folder=NoteFolder.ALL)
+        existing_paths: set[Path] = set()
+        modified = False
 
         for folder_name, dir_path in target_dirs:
             if not dir_path.exists():
@@ -76,6 +97,19 @@ class SlipboxVault:
 
             for file_path in dir_path.glob("*.md"):
                 if file_path.name.startswith("."):
+                    continue
+
+                resolved_path = file_path.resolve()
+                existing_paths.add(resolved_path)
+
+                try:
+                    stat_result = file_path.stat()
+                    mtime_ns = stat_result.st_mtime_ns
+                except OSError:
+                    continue
+
+                cached_entry = self._cache.get(resolved_path)
+                if not force and cached_entry is not None and cached_entry[0] == mtime_ns:
                     continue
 
                 try:
@@ -89,7 +123,8 @@ class SlipboxVault:
                         frontmatter=doc.frontmatter,
                     )
                     doc.is_valid_zettelkasten = len(doc.validation_errors) == 0
-                    notes.append(doc)
+                    self._cache[resolved_path] = (mtime_ns, doc)
+                    modified = True
                 except (OSError, ValueError, UnicodeDecodeError) as exc:
                     logger.debug(
                         "Skipping unreadable or malformed note '%s': %s",
@@ -97,35 +132,156 @@ class SlipboxVault:
                         exc,
                     )
 
-        return notes
+        # Evict deleted files from cache
+        removed_paths = set(self._cache.keys()) - existing_paths
+        if removed_paths:
+            for p in removed_paths:
+                self._cache.pop(p, None)
+            modified = True
+
+        if modified or not self._indices_built:
+            self._rebuild_indices()
+
+    def _rebuild_indices(self) -> None:
+        """Rebuilds lookup maps, backlinks, and aggregate metrics in O(N) time."""
+        self._id_map.clear()
+        self._path_map.clear()
+        self._incoming_links.clear()
+        self._target_to_note_id.clear()
+        self._tag_counter.clear()
+        self._language_counter.clear()
+        self._orphan_ids.clear()
+
+        all_notes = [doc for _, doc in self._cache.values()]
+
+        # 1. Register all notes and their identifier aliases
+        for note in all_notes:
+            if note.id:
+                self._id_map[note.id] = note
+                self._target_to_note_id[note.id] = note.id
+                self._incoming_links.setdefault(note.id, set())
+
+            # Map relative path, filename, and stem
+            rel_p = note.relative_path
+            p_obj = Path(rel_p)
+            self._path_map[rel_p] = note
+            self._path_map[p_obj.name] = note
+            self._path_map[p_obj.stem] = note
+
+            self._target_to_note_id[rel_p] = note.id
+            self._target_to_note_id[p_obj.name] = note.id
+            self._target_to_note_id[p_obj.stem] = note.id
+
+            if note.frontmatter.title:
+                self._path_map[note.frontmatter.title] = note
+                self._path_map[note.frontmatter.title.lower()] = note
+                self._target_to_note_id[note.frontmatter.title] = note.id
+                self._target_to_note_id[note.frontmatter.title.lower()] = note.id
+
+            for alias in note.frontmatter.alias:
+                if alias:
+                    self._path_map[alias] = note
+                    self._path_map[alias.lower()] = note
+                    self._target_to_note_id[alias] = note.id
+                    self._target_to_note_id[alias.lower()] = note.id
+
+            if note.frontmatter.lang:
+                self._language_counter[note.frontmatter.lang] += 1
+
+            for tag in note.frontmatter.tags:
+                if tag:
+                    self._tag_counter[tag] += 1
+
+        # 2. Build incoming backlinks in a single O(N * L) pass
+        for note in all_notes:
+            for link in note.wikilinks:
+                cleaned_link = link.strip().removesuffix(".md")
+                # Direct target indexing for raw links
+                self._incoming_links.setdefault(link, set()).add(note.id)
+                self._incoming_links.setdefault(cleaned_link, set()).add(note.id)
+                self._incoming_links.setdefault(cleaned_link.lower(), set()).add(note.id)
+
+                target_id = (
+                    self._target_to_note_id.get(link)
+                    or self._target_to_note_id.get(cleaned_link)
+                    or self._target_to_note_id.get(cleaned_link.lower())
+                )
+                if target_id:
+                    self._incoming_links.setdefault(target_id, set()).add(note.id)
+
+        # 3. Compute orphans in O(N)
+        for note in all_notes:
+            has_outgoing = len(note.wikilinks) > 0
+            incoming_set = self._incoming_links.get(note.id, set())
+            has_incoming = len(incoming_set) > 0
+            if not has_outgoing and not has_incoming:
+                self._orphan_ids.add(note.id)
+
+        self._indices_built = True
+
+    # [Public Query Methods]
+
+    def load_all_notes(
+        self,
+        folder: NoteFolder | str = NoteFolder.ALL,
+    ) -> list[NoteDocument]:
+        """Returns all cached notes matching the folder filter, syncing if needed."""
+        self.sync_index()
+        folder_str = (
+            folder.value if isinstance(folder, NoteFolder) else str(folder).lower()
+        )
+
+        if folder_str == NoteFolder.ALL.value or folder_str == "all":
+            return [doc for _, doc in self._cache.values()]
+
+        return [doc for _, doc in self._cache.values() if doc.folder == folder_str]
 
     def get_note(self, identifier: str) -> NoteDocument | None:
-        """Finds a note by timestamp ID, relative path, or filename."""
-        cleaned_id = identifier.strip().removesuffix(".md")
+        """Finds a note by timestamp ID, relative path, filename, title, or alias in O(1)."""
+        cleaned = identifier.strip()
+        cleaned_no_ext = cleaned.removesuffix(".md")
 
-        # Direct path check
+        # Fast dictionary lookup
+        if cleaned in self._path_map:
+            return self._path_map[cleaned]
+        if cleaned_no_ext in self._id_map:
+            return self._id_map[cleaned_no_ext]
+        if cleaned_no_ext in self._path_map:
+            return self._path_map[cleaned_no_ext]
+        if cleaned.lower() in self._path_map:
+            return self._path_map[cleaned.lower()]
+        if cleaned_no_ext.lower() in self._path_map:
+            return self._path_map[cleaned_no_ext.lower()]
+
+        # Direct path check on disk
         direct_path = self._config.root_path / identifier
         if direct_path.is_file():
-            folder = direct_path.parent.name
-            return parse_note_content(
-                content=direct_path.read_text(encoding="utf-8"),
-                file_path=direct_path,
-                folder=folder,
-            )
+            self.sync_index()
+            try:
+                rel_str = str(direct_path.relative_to(self._config.root_path))
+                if rel_str in self._path_map:
+                    return self._path_map[rel_str]
+            except ValueError:
+                pass
 
-        all_notes = self.load_all_notes(folder=NoteFolder.ALL)
+        # Targeted search for */<id>.*.md without scanning full vault if not found
+        if is_valid_timestamp_id(cleaned_no_ext):
+            for target_dir in (self._config.notes_path, self._config.inbox_path, self._config.maps_path):
+                if target_dir.exists():
+                    matches = list(target_dir.glob(f"{cleaned_no_ext}*.md"))
+                    if matches:
+                        self.sync_index()
+                        return self._id_map.get(cleaned_no_ext)
 
-        for note in all_notes:
-            if note.id == cleaned_id:
-                return note
-            if note.relative_path == identifier:
-                return note
-            if Path(note.relative_path).name == identifier:
-                return note
-            if Path(note.relative_path).stem == cleaned_id:
-                return note
-
-        return None
+        # Full sync fallback
+        self.sync_index()
+        return (
+            self._path_map.get(cleaned)
+            or self._id_map.get(cleaned_no_ext)
+            or self._path_map.get(cleaned_no_ext)
+            or self._path_map.get(cleaned.lower())
+            or self._path_map.get(cleaned_no_ext.lower())
+        )
 
     # [Public Mutation Methods]
 
@@ -172,13 +328,19 @@ class SlipboxVault:
 
         target_file.write_text(serialized_content, encoding="utf-8")
 
-        doc = parse_note_content(
-            content=serialized_content,
-            file_path=target_file,
-            folder=dest_folder,
-        )
+        # Sync cache to update indices immediately
+        self.sync_index()
 
-        return doc, str(target_file.relative_to(self._config.root_path))
+        rel_path = str(target_file.relative_to(self._config.root_path))
+        doc = self.get_note(identifier=rel_path)
+        if doc is None:
+            doc = parse_note_content(
+                content=serialized_content,
+                file_path=target_file,
+                folder=dest_folder,
+            )
+
+        return doc, rel_path
 
     def update_note(self, payload: UpdateNoteInput) -> NoteDocument:
         """Updates an existing note while preserving frontmatter structure and blocks."""
@@ -273,11 +435,18 @@ class SlipboxVault:
 
         target_file.write_text(serialized, encoding="utf-8")
 
-        return parse_note_content(
-            content=serialized,
-            file_path=target_file,
-            folder=doc.folder,
-        )
+        # Sync cache to update indices immediately
+        self.sync_index()
+
+        updated_doc = self.get_note(identifier=str(target_file.relative_to(self._config.root_path)))
+        if updated_doc is None:
+            updated_doc = parse_note_content(
+                content=serialized,
+                file_path=target_file,
+                folder=doc.folder,
+            )
+
+        return updated_doc
 
     def promote_note(
         self,
@@ -311,11 +480,15 @@ class SlipboxVault:
         if src_path != dest_path and src_path.exists():
             src_path.unlink()
 
-        promoted_doc = parse_note_content(
-            content=content,
-            file_path=dest_path,
-            folder=FOLDER_NOTES,
-        )
+        self.sync_index()
+
+        promoted_doc = self.get_note(identifier=str(dest_path.relative_to(self._config.root_path)))
+        if promoted_doc is None:
+            promoted_doc = parse_note_content(
+                content=content,
+                file_path=dest_path,
+                folder=FOLDER_NOTES,
+            )
         promoted_doc.validation_errors = validate_permanent_note_integrity(
             doc=promoted_doc,
         )
@@ -325,74 +498,34 @@ class SlipboxVault:
     # [Public Statistics & Taxonomy Methods]
 
     def list_all_tags(self) -> list[TagCount]:
-        """Collects all unique tags across the vault with occurrence counts."""
-        notes = self.load_all_notes(folder=NoteFolder.ALL)
-        counter: Counter[str] = Counter()
-
-        for note in notes:
-            for tag in note.frontmatter.tags:
-                if tag:
-                    counter[tag] += 1
-
-        sorted_tags = [
-            TagCount(tag=tag, count=count) for tag, count in counter.most_common()
+        """Collects all unique tags across the vault with occurrence counts in O(1)."""
+        self.sync_index()
+        return [
+            TagCount(tag=tag, count=count)
+            for tag, count in self._tag_counter.most_common()
         ]
 
-        return sorted_tags
-
     def get_vault_stats(self) -> VaultStats:
-        """Calculates global metrics and connectivity statistics."""
-        all_notes = self.load_all_notes(folder=NoteFolder.ALL)
+        """Calculates global metrics and connectivity statistics in O(N)."""
+        self.sync_index()
+        all_notes = [doc for _, doc in self._cache.values()]
 
         inbox_count = sum(1 for n in all_notes if n.folder == FOLDER_INBOX)
         notes_count = sum(1 for n in all_notes if n.folder == FOLDER_NOTES)
         maps_count = sum(1 for n in all_notes if n.folder == FOLDER_MAPS)
 
-        tag_counter: Counter[str] = Counter()
-        lang_counter: Counter[str] = Counter()
-        total_chars = 0
-
-        # Build graph for orphan detection
-        incoming_links: dict[str, int] = {n.id: 0 for n in all_notes}
-
-        for note in all_notes:
-            total_chars += note.char_count
-            lang_counter[note.frontmatter.lang] += 1
-            for tag in note.frontmatter.tags:
-                if tag:
-                    tag_counter[tag] += 1
-
-            for link in note.wikilinks:
-                for target_note in all_notes:
-                    if (
-                        link == target_note.id
-                        or link == target_note.frontmatter.title
-                        or link in target_note.frontmatter.alias
-                        or link == Path(target_note.relative_path).name
-                        or link == Path(target_note.relative_path).stem
-                    ):
-                        incoming_links[target_note.id] += 1
-
-        orphan_count = sum(
-            1
-            for note in all_notes
-            if len(note.wikilinks) == 0 and incoming_links.get(note.id, 0) == 0
-        )
-
+        total_chars = sum(note.char_count for note in all_notes)
         avg_chars = (total_chars / len(all_notes)) if all_notes else 0.0
-        unique_tags = [
-            TagCount(tag=tag, count=count) for tag, count in tag_counter.most_common()
-        ]
 
         return VaultStats(
             total_notes=len(all_notes),
             inbox_count=inbox_count,
             notes_count=notes_count,
             maps_count=maps_count,
-            tags_count=len(tag_counter),
-            unique_tags=unique_tags,
-            languages=dict(lang_counter),
-            orphan_count=orphan_count,
+            tags_count=len(self._tag_counter),
+            unique_tags=self.list_all_tags(),
+            languages=dict(self._language_counter),
+            orphan_count=len(self._orphan_ids),
             avg_char_count=round(avg_chars, 2),
         )
 

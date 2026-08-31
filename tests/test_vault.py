@@ -142,3 +142,55 @@ def test_list_all_tags_and_vault_stats_calculate_correct_aggregates(
     assert stats.languages.get("pt") == 3
     assert stats.languages.get("en") == 1
     assert stats.orphan_count == 1
+
+
+def test_vault_cache_hit_on_unmodified_files(vault: SlipboxVault) -> None:
+    # First load populates the cache
+    notes_first = vault.load_all_notes()
+    assert len(notes_first) == 4
+
+    # Second load should return the exact same cached NoteDocument instances
+    notes_second = vault.load_all_notes()
+    assert len(notes_second) == 4
+    
+    first_map = {n.id: n for n in notes_first}
+    second_map = {n.id: n for n in notes_second}
+    for note_id in first_map:
+        assert first_map[note_id] is second_map[note_id]
+
+
+def test_vault_cache_invalidates_on_file_modification(vault: SlipboxVault) -> None:
+    # Warm up cache
+    vault.load_all_notes()
+    target_file = vault.config.notes_path / "20260530121554.estado.md"
+
+    # Modify file directly on disk
+    old_content = target_file.read_text(encoding="utf-8")
+    new_content = old_content.replace(
+        "Conceito e Elementos Fundamentais",
+        "Conceito e Soberania Atualizada",
+    )
+    target_file.write_text(new_content, encoding="utf-8")
+
+    # Reloading notes should pick up the modification
+    notes_updated = vault.load_all_notes()
+    estado_note = next(n for n in notes_updated if n.id == "20260530121554")
+    assert estado_note.h1_subtitle == "Conceito e Soberania Atualizada"
+
+
+def test_vault_cache_evicts_deleted_files(vault: SlipboxVault) -> None:
+    # Warm up cache
+    notes_before = vault.load_all_notes()
+    assert len(notes_before) == 4
+
+    # Delete one file directly on disk
+    orphan_file = vault.config.inbox_path / "20260601090000.nota-isolada.md"
+    assert orphan_file.exists()
+    orphan_file.unlink()
+
+    # Next load should reflect deletion in cache and stats
+    notes_after = vault.load_all_notes()
+    assert len(notes_after) == 3
+    assert vault.get_note("20260601090000") is None
+    assert vault.get_stats().total_notes == 3
+
