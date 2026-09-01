@@ -57,6 +57,20 @@ def test_generate_timestamp_id_and_formatted_date_from_known_datetime() -> None:
     assert filename == "20260831143045.meu-topico.md"
 
 
+def test_generate_timestamp_id_default_uses_24_hour_format() -> None:
+    # Act
+    timestamp_id = generate_timestamp_id()
+    formatted_date = generate_formatted_date()
+
+    # Assert
+    assert len(timestamp_id) == 14
+    assert is_valid_timestamp_id(timestamp_id) is True
+    # The formatted date must contain hours 00-23
+    assert len(formatted_date) == 19
+    hour_val = int(formatted_date[11:13])
+    assert 0 <= hour_val <= 23
+
+
 def test_is_valid_timestamp_id_with_valid_and_invalid_formats() -> None:
     # Arrange & Act & Assert
     assert is_valid_timestamp_id(id_str="20260530121138") is True

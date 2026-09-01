@@ -28,14 +28,14 @@ MIN_PERMANENT_NOTE_CHAR_COUNT: Final[int] = 200
 
 
 def generate_timestamp_id(now: datetime | None = None) -> str:
-    """Generates a unique 14-digit timestamp ID in AAAAMMDDHHMMSS format."""
-    current = now or datetime.now(UTC)
+    """Generates a unique 14-digit timestamp ID in AAAAMMDDHHMMSS 24-hour format."""
+    current = now or datetime.now().astimezone()
     return current.strftime(DATE_FORMAT_ID)
 
 
 def generate_formatted_date(now: datetime | None = None) -> str:
-    """Generates a human-readable timestamp in AAAA-MM-DD HH:MM:SS format."""
-    current = now or datetime.now(UTC)
+    """Generates a human-readable timestamp in AAAA-MM-DD HH:MM:SS 24-hour format."""
+    current = now or datetime.now().astimezone()
     return current.strftime(DATE_FORMAT_READABLE)
 
 
