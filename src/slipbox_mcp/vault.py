@@ -202,9 +202,7 @@ class SlipboxVault:
     ) -> list[NoteDocument]:
         """Returns all cached notes matching the folder filter, syncing if needed."""
         self.sync_index()
-        folder_str = (
-            folder.value if isinstance(folder, NoteFolder) else str(folder).lower()
-        )
+        folder_str = folder.value if isinstance(folder, NoteFolder) else str(folder).lower()
 
         if folder_str == NoteFolder.ALL.value or folder_str == "all":
             return [doc for _, doc in self._cache.values()]
@@ -218,11 +216,7 @@ class SlipboxVault:
 
         # 1. Fast indexed cache lookup
         cached = (
-            self._path_map.get(cleaned)
-            or self._id_map.get(cleaned_no_ext)
-            or self._path_map.get(cleaned_no_ext)
-            or self._path_map.get(cleaned.lower())
-            or self._path_map.get(cleaned_no_ext.lower())
+            self._path_map.get(cleaned) or self._id_map.get(cleaned_no_ext) or self._path_map.get(cleaned_no_ext) or self._path_map.get(cleaned.lower()) or self._path_map.get(cleaned_no_ext.lower())
         )
         if cached is not None:
             return cached
@@ -257,11 +251,7 @@ class SlipboxVault:
         # 4. Full sync fallback
         self.sync_index()
         return (
-            self._path_map.get(cleaned)
-            or self._id_map.get(cleaned_no_ext)
-            or self._path_map.get(cleaned_no_ext)
-            or self._path_map.get(cleaned.lower())
-            or self._path_map.get(cleaned_no_ext.lower())
+            self._path_map.get(cleaned) or self._id_map.get(cleaned_no_ext) or self._path_map.get(cleaned_no_ext) or self._path_map.get(cleaned.lower()) or self._path_map.get(cleaned_no_ext.lower())
         )
 
     # [Public Mutation Methods with Rollback Handlers]
@@ -395,12 +385,14 @@ class SlipboxVault:
 
         target_patterns = [clean_target]
         if target_doc is not None:
-            target_patterns.extend([
-                target_doc.id,
-                target_doc.slug,
-                f"{target_doc.id}.{target_doc.slug}",
-                target_doc.frontmatter.title,
-            ])
+            target_patterns.extend(
+                [
+                    target_doc.id,
+                    target_doc.slug,
+                    f"{target_doc.id}.{target_doc.slug}",
+                    target_doc.frontmatter.title,
+                ]
+            )
 
         source_path = Path(source_doc.absolute_path)
         original_source_content = source_path.read_text(encoding="utf-8")
@@ -534,12 +526,7 @@ class SlipboxVault:
         cleaned_no_ext = cleaned.removesuffix(".canvas")
 
         for p, info in self._canvas_cache.items():
-            if (
-                info["id"] == cleaned
-                or info["id"] == cleaned_no_ext
-                or info["relative_path"] == cleaned
-                or Path(info["relative_path"]).name == cleaned
-            ) and p.is_file():
+            if (info["id"] == cleaned or info["id"] == cleaned_no_ext or info["relative_path"] == cleaned or Path(info["relative_path"]).name == cleaned) and p.is_file():
                 return p.read_text(encoding="utf-8")
 
         return None
@@ -587,10 +574,7 @@ class SlipboxVault:
     def list_all_tags(self) -> list[TagCount]:
         """Collects all unique tags across the vault with occurrence counts in O(1)."""
         self.sync_index()
-        return [
-            TagCount(tag=tag, count=count)
-            for tag, count in self._tag_counter.most_common()
-        ]
+        return [TagCount(tag=tag, count=count) for tag, count in self._tag_counter.most_common()]
 
     def get_vault_stats(self) -> VaultStats:
         """Calculates global metrics and connectivity statistics in O(N)."""
@@ -680,11 +664,7 @@ class SlipboxVault:
                 self._incoming_links.setdefault(cleaned_link, set()).add(note.id)
                 self._incoming_links.setdefault(cleaned_link.lower(), set()).add(note.id)
 
-                target_id = (
-                    self._target_to_note_id.get(link)
-                    or self._target_to_note_id.get(cleaned_link)
-                    or self._target_to_note_id.get(cleaned_link.lower())
-                )
+                target_id = self._target_to_note_id.get(link) or self._target_to_note_id.get(cleaned_link) or self._target_to_note_id.get(cleaned_link.lower())
                 if target_id:
                     self._incoming_links.setdefault(target_id, set()).add(note.id)
 
@@ -702,9 +682,7 @@ class SlipboxVault:
         self,
         folder: NoteFolder | str,
     ) -> list[tuple[str, Path]]:
-        folder_str = (
-            folder.value if isinstance(folder, NoteFolder) else str(folder).lower()
-        )
+        folder_str = folder.value if isinstance(folder, NoteFolder) else str(folder).lower()
 
         if folder_str == NoteFolder.INBOX.value or folder_str == FOLDER_INBOX:
             return [(FOLDER_INBOX, self._config.inbox_path)]

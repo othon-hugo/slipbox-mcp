@@ -37,6 +37,7 @@ SERVER_NAME: Final[str] = "slipbox-mcp"
 
 # [Public Server Factory]
 
+
 def create_server(config: SlipboxConfig | None = None) -> MCPServer:
     """Creates and configures the MCP server instance for Slipbox."""
     vault_config = config or SlipboxConfig()
@@ -84,9 +85,7 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             clean_f = folder.lower().strip()
             valid_folders = {f.value for f in NoteFolder}
             if clean_f not in valid_folders:
-                return {
-                    "error": f"Invalid folder '{folder}'. Allowed folders are: {sorted(list(valid_folders))}."
-                }
+                return {"error": f"Invalid folder '{folder}'. Allowed folders are: {sorted(list(valid_folders))}."}
             folder_enum = NoteFolder(clean_f)
         else:
             folder_enum = folder
@@ -95,9 +94,7 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             clean_b = block_target.lower().strip()
             valid_blocks = {b.value for b in SearchBlockTarget}
             if clean_b not in valid_blocks:
-                return {
-                    "error": f"Invalid block_target '{block_target}'. Allowed block targets are: {sorted(list(valid_blocks))}."
-                }
+                return {"error": f"Invalid block_target '{block_target}'. Allowed block targets are: {sorted(list(valid_blocks))}."}
             block_enum = SearchBlockTarget(clean_b)
         else:
             block_enum = block_target
@@ -106,9 +103,7 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             clean_t = tag_match_mode.lower().strip()
             valid_modes = {m.value for m in TagMatchMode}
             if clean_t not in valid_modes:
-                return {
-                    "error": f"Invalid tag_match_mode '{tag_match_mode}'. Allowed modes are: {sorted(list(valid_modes))}."
-                }
+                return {"error": f"Invalid tag_match_mode '{tag_match_mode}'. Allowed modes are: {sorted(list(valid_modes))}."}
             tag_mode_enum = TagMatchMode(clean_t)
         else:
             tag_mode_enum = tag_match_mode

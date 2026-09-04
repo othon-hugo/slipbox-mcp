@@ -76,9 +76,7 @@ class PathTraversalError(SlipboxError, PermissionError):
     ) -> None:
         self.attempted_path: str = attempted_path
         self.sandbox_root: str = sandbox_root
-        message = (
-            f"Security violation: path '{attempted_path}' escapes sandbox root '{sandbox_root}'."
-        )
+        message = f"Security violation: path '{attempted_path}' escapes sandbox root '{sandbox_root}'."
         super().__init__(message=message, hint=hint)
 
 
@@ -93,9 +91,7 @@ class InvalidBlockTypeError(SlipboxError, ValueError):
     ) -> None:
         self.block_type: str = block_type
         self.allowed_blocks: list[str] = list(allowed_blocks)
-        message = (
-            f"Invalid block_type '{block_type}'. Allowed mutation blocks are: {sorted(self.allowed_blocks)}."
-        )
+        message = f"Invalid block_type '{block_type}'. Allowed mutation blocks are: {sorted(self.allowed_blocks)}."
         super().__init__(message=message, hint=hint)
 
 

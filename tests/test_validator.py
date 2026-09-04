@@ -27,9 +27,7 @@ def test_generate_slug_with_portuguese_accents_produces_clean_kebab_case() -> No
     assert slug == "administracao-publica-orgaos-de-decisao"
 
 
-def test_generate_slug_with_special_characters_and_whitespace_collapses_hyphens() -> (
-    None
-):
+def test_generate_slug_with_special_characters_and_whitespace_collapses_hyphens() -> None:
     # Arrange
     title = "  --- Test: Special / Characters & More !!! --- "
 
@@ -42,9 +40,7 @@ def test_generate_slug_with_special_characters_and_whitespace_collapses_hyphens(
 
 def test_generate_timestamp_id_and_formatted_date_from_known_datetime() -> None:
     # Arrange
-    fixed_time = datetime(
-        year=2026, month=8, day=31, hour=14, minute=30, second=45, tzinfo=UTC
-    )
+    fixed_time = datetime(year=2026, month=8, day=31, hour=14, minute=30, second=45, tzinfo=UTC)
 
     # Act
     timestamp_id = generate_timestamp_id(now=fixed_time)

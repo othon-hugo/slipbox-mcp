@@ -12,9 +12,7 @@ from slipbox_mcp.parser import (
 )
 
 
-def test_parse_note_content_with_complete_frontmatter_and_blocks_returns_populated_document() -> (
-    None
-):
+def test_parse_note_content_with_complete_frontmatter_and_blocks_returns_populated_document() -> None:
     # Arrange
     raw_markdown = """---
 id: 20260530121138
@@ -121,10 +119,7 @@ def test_serialize_note_with_list_blocks_formats_correct_markdown() -> None:
     assert "id: '20260101120000'" in output or "id: 20260101120000" in output
     assert "title: Sistemas Distribuidos" in output
     assert "# Sistemas Distribuidos: Conceitos Fundamentais" in output
-    assert (
-        "%% link-block\n- [[Concorrencia]]: sincronizacao de nos\n- [[Tolerancia a Falhas]]\n%%"
-        in output
-    )
+    assert "%% link-block\n- [[Concorrencia]]: sincronizacao de nos\n- [[Tolerancia a Falhas]]\n%%" in output
     assert "%% glossary-block\n- [[CAP]]: Teorema da Consistencia\n%%" in output
 
 
@@ -164,8 +159,5 @@ def test_serialize_note_with_dict_blocks_formats_correct_markdown() -> None:
     )
 
     # Assert
-    assert (
-        "%% link-block\n- [[20260101120100.concorrencia]]: sincronizacao de nos\n- [[Tolerancia a Falhas]]: resiliencia\n%%"
-        in output
-    )
+    assert "%% link-block\n- [[20260101120100.concorrencia]]: sincronizacao de nos\n- [[Tolerancia a Falhas]]: resiliencia\n%%" in output
     assert "%% glossary-block\n- [[CAP]]: Teorema de consistencia\n%%" in output

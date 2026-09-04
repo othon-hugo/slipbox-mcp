@@ -160,4 +160,3 @@ def test_search_with_invalid_regex_raises_actionable_error(
 
     assert "[invalid-pattern" in str(exc_info.value)
     assert exc_info.value.hint is not None
-

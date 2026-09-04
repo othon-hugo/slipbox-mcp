@@ -271,5 +271,3 @@ async def test_server_resources_read_content(mcp_server: Any) -> None:
     # 3. Read non-existent note
     missing_resource = await mcp_server.read_resource("slipbox://notes/99999999999999")
     assert "not found" in str(missing_resource).lower()
-
-

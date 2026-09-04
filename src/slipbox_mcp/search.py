@@ -142,32 +142,14 @@ class SlipboxSearchEngine:
         if links_to:
             target = links_to.strip().removesuffix(".md")
             target_lower = target.lower()
-            referencing_ids = (
-                self._vault.incoming_links.get(links_to)
-                or self._vault.incoming_links.get(target)
-                or self._vault.incoming_links.get(target_lower)
-                or set()
-            )
-            return [
-                n
-                for n in notes
-                if n.id in referencing_ids
-                or any(
-                    target == link
-                    or target_lower == link.lower()
-                    or target_lower in link.lower()
-                    for link in n.wikilinks
-                )
-            ]
+            referencing_ids = self._vault.incoming_links.get(links_to) or self._vault.incoming_links.get(target) or self._vault.incoming_links.get(target_lower) or set()
+            return [n for n in notes if n.id in referencing_ids or any(target == link or target_lower == link.lower() or target_lower in link.lower() for link in n.wikilinks)]
 
         if links_from:
             source_doc = self._vault.get_note(identifier=links_from)
             if not source_doc:
                 return []
-            referenced_targets = {
-                link.strip().removesuffix(".md").lower()
-                for link in source_doc.wikilinks
-            }
+            referenced_targets = {link.strip().removesuffix(".md").lower() for link in source_doc.wikilinks}
             return [
                 n
                 for n in notes

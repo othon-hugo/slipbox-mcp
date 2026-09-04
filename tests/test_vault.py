@@ -337,5 +337,3 @@ def test_slipbox_vault_rejects_none_config() -> None:
     # Arrange & Act & Assert
     with pytest.raises(TypeError, match="cannot be None"):
         SlipboxVault(config=None)  # type: ignore[arg-type]
-
-

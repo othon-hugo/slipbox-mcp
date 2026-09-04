@@ -67,13 +67,9 @@ def temp_vault_dir(tmp_path: Path) -> Path:
             "[[20260530121554.estado]]",
             "[[20260530122128.governo]]",
         ],
-        glossary_block=[
-            "[[Orgaos Publicos]]: centros de competencia despersonalizados"
-        ],
+        glossary_block=["[[Orgaos Publicos]]: centros de competencia despersonalizados"],
     )
-    (inbox / "20260530121138.aparato-estatal.md").write_text(
-        note_b_content, encoding="utf-8"
-    )
+    (inbox / "20260530121138.aparato-estatal.md").write_text(note_b_content, encoding="utf-8")
 
     # Note C in notes/ (English language note)
     note_c_fm = NoteFrontmatter(
@@ -90,13 +86,9 @@ def temp_vault_dir(tmp_path: Path) -> Path:
         subtitle="Coordination in Multi-Node Architectures",
         body="Distributed locking is a mechanism to synchronize access to shared resources across servers.",
         link_block=["[[20260526154530.cache-coherency]]: related concurrency pattern"],
-        glossary_block=[
-            "[[Mutual Exclusion]]: ensuring only one node enters critical section"
-        ],
+        glossary_block=["[[Mutual Exclusion]]: ensuring only one node enters critical section"],
     )
-    (notes / "20260526143012.distributed-locking.md").write_text(
-        note_c_content, encoding="utf-8"
-    )
+    (notes / "20260526143012.distributed-locking.md").write_text(note_c_content, encoding="utf-8")
 
     # Note D (Orphan note)
     note_d_fm = NoteFrontmatter(
@@ -115,9 +107,7 @@ def temp_vault_dir(tmp_path: Path) -> Path:
         link_block=[],
         glossary_block=[],
     )
-    (inbox / "20260601090000.nota-isolada.md").write_text(
-        note_d_content, encoding="utf-8"
-    )
+    (inbox / "20260601090000.nota-isolada.md").write_text(note_d_content, encoding="utf-8")
 
     return tmp_path
 
