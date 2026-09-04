@@ -2,6 +2,8 @@
 Tests for SlipboxVault repository operations.
 """
 
+from pathlib import Path
+
 import pytest
 
 from slipbox_mcp.models import (
@@ -209,23 +211,29 @@ def test_create_canvas_writes_json_to_maps(vault: SlipboxVault) -> None:
     assert canvas_file.exists()
 
 
-def test_generate_manifest_contains_metadata_and_stats(vault: SlipboxVault) -> None:
-    # Act
-    manifest = vault.generate_manifest()
+def test_vault_sqlite_database_synchronization_and_relative_paths(
+    vault: SlipboxVault,
+) -> None:
+    # Arrange & Act
+    vault.sync_index(force=True)
+    db = vault.database
 
-    # Assert
-    assert "generated_at" in manifest
-    assert "vault_root" in manifest
-    assert "stats" in manifest
-    assert "notes" in manifest
-    assert "canvases" in manifest
-    assert len(manifest["notes"]) == 4
+    # Assert database file exists in vault/vault.db
+    assert db.db_path.exists()
+    assert db.db_path.name == "vault.db"
+    assert db.db_path.parent.name == "vault"
 
-    for note_info in manifest["notes"]:
-        assert "body" not in note_info
-        assert "raw_content" not in note_info
-        assert "title" in note_info
-        assert "id" in note_info
+    with db.transaction() as conn:
+        rows = conn.execute("SELECT * FROM notes;").fetchall()
+        assert len(rows) == 4
+
+        for row in rows:
+            rel_p = row["relative_path"]
+            # Strict invariant: never store absolute paths in database
+            assert not Path(rel_p).is_absolute()
+            assert not rel_p.startswith("/")
+            assert row["folder"] in ("inbox", "notes")
+            assert row["file_mtime_ns"] > 0
 
 
 def test_list_all_tags_and_vault_stats_calculate_correct_aggregates(

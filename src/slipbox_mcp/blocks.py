@@ -86,6 +86,22 @@ def remove_link_from_content(
     return content[:start] + replacement + content[end:]
 
 
+def parse_block_items(block_text: str) -> list[tuple[str, str]]:
+    """Parses markdown bullet lines inside a delimited block into (target, description) pairs."""
+    results: list[tuple[str, str]] = []
+    bullet_re = re.compile(
+        r"^-\s*\[\[([^\]|]+)(?:\|[^\]]*)?\]\](?:\s*[:\-–—]\s*(.*))?$",
+        re.MULTILINE,
+    )
+
+    for match in bullet_re.finditer(block_text):
+        target = match.group(1).strip()
+        desc = (match.group(2) or "").strip()
+        results.append((target, desc))
+
+    return results
+
+
 # [Private Helper Functions]
 
 
@@ -112,5 +128,6 @@ __all__: Final[list[str]] = [
     "SUPPORTED_BLOCKS",
     "format_link_bullet",
     "insert_link_into_content",
+    "parse_block_items",
     "remove_link_from_content",
 ]

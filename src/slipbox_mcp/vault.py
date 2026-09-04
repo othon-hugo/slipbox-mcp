@@ -9,13 +9,10 @@ import json
 import logging
 import re
 from collections import Counter
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
 
 from slipbox_mcp.blocks import (
-    BLOCK_GLOSSARY,
-    BLOCK_LINK,
     SUPPORTED_BLOCKS,
     format_link_bullet,
     insert_link_into_content,
@@ -27,6 +24,7 @@ from slipbox_mcp.config import (
     FOLDER_NOTES,
     SlipboxConfig,
 )
+from slipbox_mcp.database import VaultDatabase
 from slipbox_mcp.exceptions import (
     DuplicateNoteError,
     InvalidBlockTypeError,
@@ -85,6 +83,11 @@ class SlipboxVault:
         self._config: SlipboxConfig = config
         self._config.ensure_directories_exist()
 
+        self._database = VaultDatabase(
+            db_path=self._config.database_path,
+            vault_root=self._config.root_path,
+        )
+
         # In-Memory Cache & Indices
         self._cache: dict[Path, tuple[int, NoteDocument]] = {}
         self._canvas_cache: dict[Path, dict[str, Any]] = {}
@@ -101,6 +104,11 @@ class SlipboxVault:
     def config(self) -> SlipboxConfig:
         """The configuration settings for this vault."""
         return self._config
+
+    @property
+    def database(self) -> VaultDatabase:
+        """The SQLite database index for this vault."""
+        return self._database
 
     @property
     def incoming_links(self) -> dict[str, set[str]]:
@@ -155,6 +163,7 @@ class SlipboxVault:
                     )
                     doc.is_valid_zettelkasten = len(doc.validation_errors) == 0
                     self._cache[resolved_path] = (mtime_ns, doc)
+                    self._database.upsert_note(doc=doc, mtime_ns=mtime_ns)
                     modified = True
                 except (OSError, ValueError, UnicodeDecodeError) as exc:
                     logger.debug(
@@ -163,11 +172,13 @@ class SlipboxVault:
                         exc,
                     )
 
-        # Evict deleted files from cache
+        # Evict deleted files from cache and database
         removed_paths = set(self._cache.keys()) - existing_paths
         if removed_paths:
             for p in removed_paths:
                 self._cache.pop(p, None)
+            valid_note_ids = {doc.id for _, doc in self._cache.values()}
+            self._database.delete_notes_not_in(valid_ids=valid_note_ids)
             modified = True
 
         # Scan maps for .canvas files
@@ -179,19 +190,46 @@ class SlipboxVault:
 
                 res_cp = canvas_file.resolve()
                 existing_canvas.add(res_cp)
+                try:
+                    stat_res = canvas_file.stat()
+                    canvas_mtime_ns = stat_res.st_mtime_ns
+                except OSError:
+                    continue
+
                 match = re.match(r"^(\d{14})\.(.+)\.canvas$", canvas_file.name)
                 c_id = match.group(1) if match else canvas_file.stem
-                c_title = match.group(2).replace("-", " ") if match else canvas_file.stem
+                c_slug = match.group(2) if match else canvas_file.stem
+                c_title = c_slug.replace("-", " ")
+                rel_p = str(canvas_file.relative_to(self._config.root_path))
+
                 self._canvas_cache[res_cp] = {
                     "id": c_id,
                     "title": c_title,
-                    "relative_path": str(canvas_file.relative_to(self._config.root_path)),
+                    "relative_path": rel_p,
                     "file_path": str(res_cp),
                 }
 
+                try:
+                    raw_canvas_text = canvas_file.read_text(encoding="utf-8")
+                    canvas_data = json.loads(raw_canvas_text)
+                    self._database.upsert_canvas(
+                        canvas_id=c_id,
+                        slug=c_slug,
+                        title=c_title,
+                        relative_path=rel_p,
+                        mtime_ns=canvas_mtime_ns,
+                        nodes=canvas_data.get("nodes", []),
+                        edges=canvas_data.get("edges", []),
+                    )
+                except (OSError, ValueError, json.JSONDecodeError) as exc:
+                    logger.debug("Skipping unreadable canvas '%s': %s", canvas_file, exc)
+
             removed_canvas = set(self._canvas_cache.keys()) - existing_canvas
-            for cp in removed_canvas:
-                self._canvas_cache.pop(cp, None)
+            if removed_canvas:
+                for cp in removed_canvas:
+                    self._canvas_cache.pop(cp, None)
+                valid_canvas_ids = {c["id"] for c in self._canvas_cache.values()}
+                self._database.delete_canvases_not_in(valid_ids=valid_canvas_ids)
 
         if modified or not self._indices_built:
             self._rebuild_indices()
@@ -355,11 +393,11 @@ class SlipboxVault:
 
             try:
                 atomic_write_text(target_path=target_path, content=updated_target)
-            except Exception as exc:
+            except Exception:
                 # Compensating rollback: restore source note to its original state
                 atomic_write_text(target_path=source_path, content=original_source_content)
                 self.sync_index()
-                raise exc
+                raise
 
         self.sync_index()
         updated_source = self.get_note(identifier=source_doc.id)
@@ -423,11 +461,11 @@ class SlipboxVault:
 
             try:
                 atomic_write_text(target_path=target_path, content=updated_target)
-            except Exception as exc:
+            except Exception:
                 # Compensating rollback: restore source note to its original state
                 atomic_write_text(target_path=source_path, content=original_source_content)
                 self.sync_index()
-                raise exc
+                raise
 
         self.sync_index()
         updated_source = self.get_note(identifier=source_doc.id)
@@ -469,10 +507,10 @@ class SlipboxVault:
         if src_path != dest_path and src_path.exists():
             try:
                 src_path.unlink()
-            except Exception as exc:
+            except Exception:
                 if dest_path.exists():
                     dest_path.unlink(missing_ok=True)
-                raise exc
+                raise
 
         self.sync_index()
 
@@ -530,46 +568,6 @@ class SlipboxVault:
                 return p.read_text(encoding="utf-8")
 
         return None
-
-    def generate_manifest(self) -> dict[str, Any]:
-        """Produces a complete structural metadata snapshot of the vault."""
-        self.sync_index(force=True)
-
-        all_notes = self.load_all_notes(folder=NoteFolder.ALL)
-        notes_metadata = [
-            {
-                "id": note.id,
-                "title": note.frontmatter.title,
-                "folder": note.folder,
-                "relative_path": note.relative_path,
-                "language": note.frontmatter.language,
-                "tags": note.frontmatter.tags,
-                "alias": note.frontmatter.alias,
-                "date": note.frontmatter.date,
-                "wikilinks": note.wikilinks,
-                "wikilinks_count": len(note.wikilinks),
-                "char_count": note.char_count,
-                "is_valid_zettelkasten": note.is_valid_zettelkasten,
-            }
-            for note in all_notes
-        ]
-
-        canvases_metadata = [
-            {
-                "id": c["id"],
-                "title": c["title"],
-                "relative_path": c["relative_path"],
-            }
-            for c in self._canvas_cache.values()
-        ]
-
-        return {
-            "generated_at": datetime.now().astimezone().isoformat(),
-            "vault_root": str(self._config.root_path.resolve()),
-            "stats": self.get_vault_stats().model_dump(),
-            "notes": notes_metadata,
-            "canvases": canvases_metadata,
-        }
 
     def list_all_tags(self) -> list[TagCount]:
         """Collects all unique tags across the vault with occurrence counts in O(1)."""

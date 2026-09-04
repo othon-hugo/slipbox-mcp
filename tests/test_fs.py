@@ -130,9 +130,8 @@ def test_link_notes_bidirectional_compensating_rollback_on_target_failure(
             raise OSError("Simulated disk I/O failure on target note.")
         real_atomic_write(target_path=target_path, content=content, encoding=encoding)
 
-    with patch("slipbox_mcp.vault.atomic_write_text", side_effect=failing_second_write):
-        with pytest.raises(OSError, match="Simulated disk I/O failure"):
-            vault.link_notes(payload=payload)
+    with patch("slipbox_mcp.vault.atomic_write_text", side_effect=failing_second_write), pytest.raises(OSError, match="Simulated disk I/O failure"):
+        vault.link_notes(payload=payload)
 
     # Assert: Source note MUST be restored to original content via compensating rollback
     restored_content = source_path.read_text(encoding="utf-8")
@@ -167,9 +166,8 @@ def test_unlink_notes_bidirectional_compensating_rollback_on_target_failure(
             raise OSError("Simulated error on target note unlink.")
         real_atomic_write(target_path=target_path, content=content, encoding=encoding)
 
-    with patch("slipbox_mcp.vault.atomic_write_text", side_effect=failing_second_write):
-        with pytest.raises(OSError, match="Simulated error on target note unlink"):
-            vault.unlink_notes(payload=payload)
+    with patch("slipbox_mcp.vault.atomic_write_text", side_effect=failing_second_write), pytest.raises(OSError, match="Simulated error on target note unlink"):
+        vault.unlink_notes(payload=payload)
 
     # Assert: Source note MUST be restored to original content
     restored_content = source_path.read_text(encoding="utf-8")

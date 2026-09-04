@@ -22,8 +22,12 @@ The Slipbox MCP server enables AI assistants and agents (such as Antigravity, Cl
 │   └── slipbox_mcp/
 │       ├── __init__.py      # Package initialization
 │       ├── __main__.py      # Module execution entrypoint
+│       ├── blocks.py        # Delimited %% block manipulation and bullet parsing
 │       ├── cli.py           # Command-line interface and argument parser
 │       ├── config.py        # Vault path discovery and environment settings
+│       ├── database.py      # SQLite persistence, WAL mode, relational schema
+│       ├── exceptions.py    # Domain error hierarchy
+│       ├── fs.py            # Atomic writes and blast-radius path containment
 │       ├── models.py        # Pydantic schemas for notes, search, and stats
 │       ├── parser.py        # YAML frontmatter, wikilinks, and block parser
 │       ├── search.py        # Granular search engine with graph traversal
@@ -33,11 +37,14 @@ The Slipbox MCP server enables AI assistants and agents (such as Antigravity, Cl
 └── tests/
     ├── __init__.py
     ├── conftest.py          # Pytest fixtures and mock vault setup
+    ├── test_blocks.py       # Block extraction and insertion tests
+    ├── test_database.py     # SQLite persistence, schema, and cascades tests
+    ├── test_fs.py           # Atomic writes, path safety, and rollback tests
     ├── test_parser.py       # Parser and serializer test cases
     ├── test_search.py       # Search filters, regex, and graph tests
     ├── test_server.py       # MCP tool and resource integration tests
     ├── test_validator.py    # Frontmatter and slug validation tests
-    └── test_vault.py        # Vault CRUD and promotion tests
+    └── test_vault.py        # Vault CRUD and SQLite synchronization tests
 ```
 
 ## Prerequisites & Installation
@@ -68,6 +75,9 @@ uv run pytest -v
 ```bash
 # Standard stdio mode (used by MCP clients)
 uv run slipbox-mcp --slipbox-path /path/to/slipbox
+
+# Synchronize the SQLite database index (vault/vault.db) with the filesystem
+uv run slipbox-mcp --slipbox-path /path/to/slipbox --sync-db
 
 # SSE transport mode (optional, for web clients)
 uv run slipbox-mcp --slipbox-path /path/to/slipbox --transport sse --port 8000
@@ -236,3 +246,17 @@ The server registers direct resource URIs for reading notes and canvas visual ma
 - `slipbox://notes/{note_id}`: Direct access to Markdown content for notes in `notes/`.
 - `slipbox://inbox/{note_id}`: Direct access to Markdown content for notes in `inbox/`.
 - `slipbox://canvas/{canvas_id}`: Direct access to JSON Canvas 1.0 content for maps in `maps/`.
+
+## SQLite Database Index
+
+The vault maintains an SQLite database index located at `<vault_root>/vault/vault.db`:
+
+- **WAL Mode & Foreign Keys**: Configured with Write-Ahead Logging (`PRAGMA journal_mode = WAL;`) and cascading foreign keys for high-performance concurrent access.
+- **Strict Relative Paths**: In adherence to vault portability, all paths stored in SQLite (`relative_path`, `file_ref`) are strictly validated and formatted relative to the vault root.
+- **Relational Tables**:
+  - `notes`: Metadata, modification timestamps (`file_mtime_ns`), word counts, preview text.
+  - `note_tags`: Normalized tags for fast taxonomic indexing.
+  - `note_aliases`: Alternate titles and multi-language aliases.
+  - `note_links`: Delimited block links and inline wikilinks with resolved targets.
+  - `canvases` & `canvas_nodes`: Obsidian Canvas structures and node references.
+- **Automatic Sync**: Synchronized during `create_note`, `link_notes`, `unlink_notes`, `promote_note`, `create_canvas`, and on startup via `sync_index`. It can also be rebuilt or validated via CLI with `--sync-db`.

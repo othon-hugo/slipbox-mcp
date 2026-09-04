@@ -4,7 +4,6 @@ Parses CLI flags, initializes configuration, and launches the MCP transport.
 """
 
 import argparse
-import json
 import logging
 import sys
 from typing import Final
@@ -39,9 +38,9 @@ def main() -> None:
         help="Path to the Slipbox root directory (defaults to SLIPBOX_PATH or current working directory).",
     )
     parser.add_argument(
-        "--generate-manifest",
+        "--sync-db",
         action="store_true",
-        help="Generate a metadata snapshot manifest.json at the vault root and exit.",
+        help="Synchronize the SQLite database index (vault/vault.db) with the filesystem and exit.",
     )
     parser.add_argument(
         "--transport",
@@ -73,15 +72,12 @@ def main() -> None:
         )
         config.ensure_directories_exist()
 
-    if args.generate_manifest:
+    if args.sync_db:
         vault = SlipboxVault(config=config)
-        manifest_data = vault.generate_manifest()
-        manifest_file = config.root_path / "manifest.json"
-        manifest_file.write_text(
-            json.dumps(manifest_data, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-        print(f"Manifest written successfully to: {manifest_file.resolve()}")
+        vault.sync_index(force=True)
+        stats = vault.database.get_vault_stats()
+        print(f"Database synchronized successfully at: {config.database_path}")
+        print(f"Notes indexed: {stats['total_notes']} ({stats['inbox_notes']} inbox, {stats['permanent_notes']} permanent), Canvases: {stats['total_canvases']}")
         sys.exit(0)
 
     server = create_server(config=config)

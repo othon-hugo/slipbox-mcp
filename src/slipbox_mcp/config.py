@@ -14,6 +14,8 @@ FOLDER_NOTES: Final[str] = "notes"
 FOLDER_MAPS: Final[str] = "maps"
 FOLDER_TEMPLATES: Final[str] = "templates"
 FOLDER_ATTACHMENTS: Final[str] = "attachments"
+FOLDER_DATABASE: Final[str] = "vault"
+DATABASE_FILENAME: Final[str] = "vault.db"
 
 REQUIRED_DIRECTORIES: Final[tuple[str, ...]] = (
     FOLDER_INBOX,
@@ -61,7 +63,28 @@ class SlipboxConfig:
         """Absolute path to the attachments directory."""
         return self._root_path / FOLDER_ATTACHMENTS
 
-    # [Public Verification]
+    @property
+    def database_dir(self) -> Path:
+        """Absolute path to the internal vault database directory."""
+        return self._root_path / FOLDER_DATABASE
+
+    @property
+    def database_path(self) -> Path:
+        """Absolute path to the SQLite vault database file."""
+        return self.database_dir / DATABASE_FILENAME
+
+    # [Public Verification & Path Normalization]
+
+    def to_relative_vault_path(self, target: Path | str) -> str:
+        """Converts an absolute or relative path to a normalized vault-relative string."""
+        resolved = Path(target).resolve()
+        try:
+            return str(resolved.relative_to(self._root_path))
+        except ValueError:
+            target_path = Path(target)
+            if not target_path.is_absolute():
+                return str(target_path)
+            raise ValueError(f"Path '{target}' is not located inside vault root '{self._root_path}'.")
 
     def is_valid_vault(self) -> bool:
         """Checks if the configured path contains the essential Slipbox directories."""
@@ -83,6 +106,7 @@ class SlipboxConfig:
             self.maps_path,
             self.templates_path,
             self.attachments_path,
+            self.database_dir,
         ):
             folder.mkdir(parents=True, exist_ok=True)
 
@@ -121,8 +145,10 @@ class SlipboxConfig:
 
 
 __all__: Final[list[str]] = [
+    "DATABASE_FILENAME",
     "ENV_SLIPBOX_PATH",
     "FOLDER_ATTACHMENTS",
+    "FOLDER_DATABASE",
     "FOLDER_INBOX",
     "FOLDER_MAPS",
     "FOLDER_NOTES",

@@ -7,7 +7,6 @@ service design and readable code standards.
 
 from typing import Final
 
-
 # [Domain Base Exception]
 
 
