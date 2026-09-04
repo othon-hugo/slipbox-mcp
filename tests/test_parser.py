@@ -137,3 +137,35 @@ def test_parse_wikilink_targets_extracts_all_unique_links() -> None:
 
     # Assert
     assert targets == ["Nota A", "Nota B"]
+
+
+def test_serialize_note_with_dict_blocks_formats_correct_markdown() -> None:
+    # Arrange
+    fm = NoteFrontmatter(
+        id="20260101120000",
+        title="Sistemas Distribuidos",
+        date="2026-01-01 12:00:00",
+        lang="pt",
+        tags=["computacao"],
+        alias=[],
+    )
+
+    # Act
+    output = serialize_note(
+        frontmatter=fm,
+        title="Sistemas Distribuidos",
+        subtitle=None,
+        body="Body text.",
+        link_block={
+            "20260101120100.concorrencia": "sincronizacao de nos",
+            "Tolerancia a Falhas": "resiliencia",
+        },
+        glossary_block={"CAP": "Teorema de consistencia"},
+    )
+
+    # Assert
+    assert (
+        "%% link-block\n- [[20260101120100.concorrencia]]: sincronizacao de nos\n- [[Tolerancia a Falhas]]: resiliencia\n%%"
+        in output
+    )
+    assert "%% glossary-block\n- [[CAP]]: Teorema de consistencia\n%%" in output

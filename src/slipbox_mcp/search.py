@@ -9,7 +9,6 @@ from typing import Final
 
 from slipbox_mcp.models import (
     NoteDocument,
-    NoteFolder,
     NoteSearchResult,
     SearchBlockTarget,
     SearchFilter,

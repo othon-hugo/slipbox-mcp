@@ -3,10 +3,13 @@ Vault management and file operations for Slipbox knowledge bases.
 Coordinates loading, creation, modification, and promotion of notes across folders.
 """
 
+import json
 import logging
+import re
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from slipbox_mcp.config import (
     FOLDER_INBOX,
@@ -15,12 +18,17 @@ from slipbox_mcp.config import (
     SlipboxConfig,
 )
 from slipbox_mcp.models import (
+    CanvasDocument,
+    CanvasEdge,
+    CanvasNode,
+    CreateCanvasInput,
     CreateNoteInput,
+    LinkNotesInput,
     NoteDocument,
     NoteFolder,
     NoteFrontmatter,
     TagCount,
-    UpdateNoteInput,
+    UnlinkNotesInput,
     VaultStats,
 )
 from slipbox_mcp.parser import (
@@ -29,9 +37,8 @@ from slipbox_mcp.parser import (
 )
 from slipbox_mcp.validator import (
     build_filename,
-    generate_formatted_date,
     generate_slug,
-    generate_timestamp_id,
+    generate_timestamp_and_date,
     is_valid_timestamp_id,
     validate_frontmatter,
     validate_permanent_note_integrity,
@@ -45,6 +52,72 @@ DEFAULT_LANGUAGE: Final[str] = "pt"
 logger = logging.getLogger("slipbox_mcp.vault")
 
 
+def _insert_link_into_content(content: str, block_type: str, new_line: str) -> str:
+    """Inserts a markdown link bullet into the specified backmatter block."""
+    pattern = re.compile(
+        rf"(%%\s*{re.escape(block_type)}\b[^\n]*\n)(.*?)(\n\s*%%|%%)",
+        re.DOTALL,
+    )
+    match = pattern.search(content)
+    if not match:
+        stripped = content.rstrip()
+        return f"{stripped}\n\n%% {block_type}\n{new_line}\n%%\n"
+
+    header = match.group(1)
+    inner = match.group(2).strip()
+
+    if new_line in inner:
+        return content
+
+    if inner:
+        new_inner = f"{inner}\n{new_line}"
+    else:
+        new_inner = new_line
+
+    start, end = match.span()
+    return content[:start] + f"{header}{new_inner}\n%%" + content[end:]
+
+
+def _remove_link_from_content(
+    content: str,
+    block_type: str,
+    target_patterns: list[str],
+) -> str:
+    """Removes any link line referencing the given target patterns from a block."""
+    pattern = re.compile(
+        rf"(%%\s*{re.escape(block_type)}\b[^\n]*\n)(.*?)(\n\s*%%|%%)",
+        re.DOTALL,
+    )
+    match = pattern.search(content)
+    if not match:
+        return content
+
+    header = match.group(1)
+    inner = match.group(2)
+    lines = inner.splitlines()
+    new_lines: list[str] = []
+
+    for line in lines:
+        should_remove = False
+        for tp in target_patterns:
+            if not tp:
+                continue
+            if f"[[{tp}]]" in line or f"[[{tp}:" in line or f"[[{tp}|" in line:
+                should_remove = True
+                break
+        if not should_remove:
+            new_lines.append(line)
+
+    start, end = match.span()
+    new_inner = "\n".join(new_lines).strip()
+    if new_inner:
+        replacement = f"{header}{new_inner}\n%%"
+    else:
+        replacement = f"%% {block_type}\n%%"
+
+    return content[:start] + replacement + content[end:]
+
+
 # [Domain Class]
 
 
@@ -54,9 +127,10 @@ class SlipboxVault:
     def __init__(self, config: SlipboxConfig) -> None:
         self._config: SlipboxConfig = config
         self._config.ensure_directories_exist()
-        
+
         # [In-Memory Cache & Indices]
         self._cache: dict[Path, tuple[int, NoteDocument]] = {}
+        self._canvas_cache: dict[Path, dict[str, Any]] = {}
         self._id_map: dict[str, NoteDocument] = {}
         self._path_map: dict[str, NoteDocument] = {}
         self._incoming_links: dict[str, set[str]] = {}
@@ -138,6 +212,28 @@ class SlipboxVault:
             for p in removed_paths:
                 self._cache.pop(p, None)
             modified = True
+
+        # Scan maps for .canvas files
+        if self._config.maps_path.exists():
+            existing_canvas: set[Path] = set()
+            for canvas_file in self._config.maps_path.glob("*.canvas"):
+                if canvas_file.name.startswith("."):
+                    continue
+                res_cp = canvas_file.resolve()
+                existing_canvas.add(res_cp)
+                match = re.match(r"^(\d{14})\.(.+)\.canvas$", canvas_file.name)
+                c_id = match.group(1) if match else canvas_file.stem
+                c_title = match.group(2).replace("-", " ") if match else canvas_file.stem
+                self._canvas_cache[res_cp] = {
+                    "id": c_id,
+                    "title": c_title,
+                    "relative_path": str(canvas_file.relative_to(self._config.root_path)),
+                    "file_path": str(res_cp),
+                }
+
+            removed_canvas = set(self._canvas_cache.keys()) - existing_canvas
+            for cp in removed_canvas:
+                self._canvas_cache.pop(cp, None)
 
         if modified or not self._indices_built:
             self._rebuild_indices()
@@ -286,28 +382,21 @@ class SlipboxVault:
     # [Public Mutation Methods]
 
     def create_note(self, payload: CreateNoteInput) -> tuple[NoteDocument, str]:
-        """Creates a new note with integrity validation and standardized naming."""
-        dest_folder = payload.folder.lower().strip()
-        if dest_folder not in (FOLDER_INBOX, FOLDER_NOTES, FOLDER_MAPS):
-            dest_folder = FOLDER_INBOX
-
-        target_dir = self._config.root_path / dest_folder
+        """Creates a new note strictly targeting inbox/ with auto-generated ID and slug."""
+        dest_folder = FOLDER_INBOX
+        target_dir = self._config.inbox_path
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        note_id = payload.id or generate_timestamp_id()
-        if not is_valid_timestamp_id(note_id):
-            raise ValueError(f"Note ID '{note_id}' must be a 14-digit timestamp.")
-
-        note_slug = payload.slug or generate_slug(text=payload.title)
+        note_id, date_str = generate_timestamp_and_date()
+        note_slug = generate_slug(text=payload.title)
         filename = build_filename(timestamp_id=note_id, slug=note_slug)
         target_file = target_dir / filename
 
-        if target_file.exists() and not payload.overwrite:
-            raise FileExistsError(
-                f"File '{filename}' already exists in '{dest_folder}'. Use overwrite=True if intended.",
-            )
+        while target_file.exists():
+            note_id, date_str = generate_timestamp_and_date()
+            filename = build_filename(timestamp_id=note_id, slug=note_slug)
+            target_file = target_dir / filename
 
-        date_str = generate_formatted_date()
         frontmatter = NoteFrontmatter(
             id=note_id,
             title=payload.title.strip(),
@@ -342,111 +431,101 @@ class SlipboxVault:
 
         return doc, rel_path
 
-    def update_note(self, payload: UpdateNoteInput) -> NoteDocument:
-        """Updates an existing note while preserving frontmatter structure and blocks."""
-        doc = self.get_note(identifier=payload.note_id_or_path)
-        if doc is None:
-            raise FileNotFoundError(f"Note '{payload.note_id_or_path}' not found.")
-
-        target_file = Path(doc.absolute_path)
-
-        updated_title = (
-            payload.title.strip() if payload.title else doc.frontmatter.title
-        )
-        updated_subtitle = (
-            payload.subtitle.strip()
-            if payload.subtitle is not None
-            else doc.h1_subtitle
-        )
-        updated_lang = payload.lang or doc.frontmatter.lang
-
-        # Merge or replace tags
-        updated_tags = list(doc.frontmatter.tags)
-        if payload.tags is not None:
-            updated_tags = list(payload.tags)
-        if payload.append_tags:
-            for tag in payload.append_tags:
-                if tag not in updated_tags:
-                    updated_tags.append(tag)
-
-        # Merge or replace aliases
-        updated_alias = list(doc.frontmatter.alias)
-        if payload.alias is not None:
-            updated_alias = list(payload.alias)
-
-        # Update or append body
-        updated_body = doc.body
-        if payload.body is not None:
-            updated_body = payload.body
-        if payload.append_body:
-            updated_body = f"{updated_body}\n\n{payload.append_body.strip()}".strip()
-
-        # Update link-block
-        updated_links = doc.link_block_raw
-        if payload.link_block is not None:
-            if isinstance(payload.link_block, list):
-                updated_links = "\n".join(
-                    f"- {item}" if not item.startswith("-") else item
-                    for item in payload.link_block
-                )
-            else:
-                updated_links = payload.link_block
-        if payload.append_links:
-            existing = [updated_links] if updated_links else []
-            for link in payload.append_links:
-                formatted = f"- {link}" if not link.startswith("-") else link
-                existing.append(formatted)
-            updated_links = "\n".join(existing)
-
-        # Update glossary-block
-        updated_glossary = doc.glossary_block_raw
-        if payload.glossary_block is not None:
-            if isinstance(payload.glossary_block, list):
-                updated_glossary = "\n".join(
-                    f"- {item}" if not item.startswith("-") else item
-                    for item in payload.glossary_block
-                )
-            else:
-                updated_glossary = payload.glossary_block
-        if payload.append_glossary:
-            existing = [updated_glossary] if updated_glossary else []
-            for item in payload.append_glossary:
-                formatted = f"- {item}" if not item.startswith("-") else item
-                existing.append(formatted)
-            updated_glossary = "\n".join(existing)
-
-        updated_fm = NoteFrontmatter(
-            id=doc.frontmatter.id,
-            title=updated_title,
-            date=doc.frontmatter.date,
-            lang=updated_lang,
-            tags=updated_tags,
-            alias=updated_alias,
-        )
-
-        serialized = serialize_note(
-            frontmatter=updated_fm,
-            title=updated_title,
-            subtitle=updated_subtitle,
-            body=updated_body,
-            link_block=updated_links,
-            glossary_block=updated_glossary,
-        )
-
-        target_file.write_text(serialized, encoding="utf-8")
-
-        # Sync cache to update indices immediately
-        self.sync_index()
-
-        updated_doc = self.get_note(identifier=str(target_file.relative_to(self._config.root_path)))
-        if updated_doc is None:
-            updated_doc = parse_note_content(
-                content=serialized,
-                file_path=target_file,
-                folder=doc.folder,
+    def link_notes(self, payload: LinkNotesInput) -> NoteDocument:
+        """Links a source note to a target note or concept placeholder."""
+        source_doc = self.get_note(identifier=payload.source_id_or_path)
+        if source_doc is None:
+            raise FileNotFoundError(
+                f"Source note '{payload.source_id_or_path}' not found.",
             )
 
-        return updated_doc
+        target_doc = self.get_note(identifier=payload.target_slug_or_id)
+        if target_doc is not None:
+            target_ref = f"{target_doc.id}.{target_doc.slug}"
+        else:
+            # Concept placeholder
+            target_ref = payload.target_slug_or_id.strip()
+            if target_ref.startswith("[[") and target_ref.endswith("]]"):
+                target_ref = target_ref[2:-2].strip()
+
+        desc = payload.description.strip()
+        link_line = f"- [[{target_ref}]]: {desc}" if desc else f"- [[{target_ref}]]"
+
+        source_path = Path(source_doc.absolute_path)
+        content = source_path.read_text(encoding="utf-8")
+        updated_content = _insert_link_into_content(
+            content=content,
+            block_type=payload.block_type,
+            new_line=link_line,
+        )
+        source_path.write_text(updated_content, encoding="utf-8")
+
+        if payload.bidirectional and target_doc is not None:
+            source_ref = f"{source_doc.id}.{source_doc.slug}"
+            rev_line = f"- [[{source_ref}]]: {desc}" if desc else f"- [[{source_ref}]]"
+            target_path = Path(target_doc.absolute_path)
+            target_content = target_path.read_text(encoding="utf-8")
+            updated_target = _insert_link_into_content(
+                content=target_content,
+                block_type=payload.block_type,
+                new_line=rev_line,
+            )
+            target_path.write_text(updated_target, encoding="utf-8")
+
+        self.sync_index()
+        updated_source = self.get_note(identifier=source_doc.id)
+        return updated_source or source_doc
+
+    def unlink_notes(self, payload: UnlinkNotesInput) -> NoteDocument:
+        """Removes a link to a target note or concept placeholder."""
+        source_doc = self.get_note(identifier=payload.source_id_or_path)
+        if source_doc is None:
+            raise FileNotFoundError(
+                f"Source note '{payload.source_id_or_path}' not found.",
+            )
+
+        target_doc = self.get_note(identifier=payload.target_slug_or_id)
+        clean_target = payload.target_slug_or_id.strip()
+        if clean_target.startswith("[[") and clean_target.endswith("]]"):
+            clean_target = clean_target[2:-2].strip()
+
+        target_patterns = [clean_target]
+        if target_doc is not None:
+            target_patterns.extend([
+                target_doc.id,
+                target_doc.slug,
+                f"{target_doc.id}.{target_doc.slug}",
+                target_doc.frontmatter.title,
+            ])
+
+        source_path = Path(source_doc.absolute_path)
+        content = source_path.read_text(encoding="utf-8")
+        updated_content = _remove_link_from_content(
+            content=content,
+            block_type=payload.block_type,
+            target_patterns=target_patterns,
+        )
+        source_path.write_text(updated_content, encoding="utf-8")
+
+        if payload.bidirectional and target_doc is not None:
+            source_patterns = [
+                source_doc.id,
+                source_doc.slug,
+                f"{source_doc.id}.{source_doc.slug}",
+                source_doc.frontmatter.title,
+            ]
+            target_path = Path(target_doc.absolute_path)
+            target_content = target_path.read_text(encoding="utf-8")
+            updated_target = _remove_link_from_content(
+                content=target_content,
+                block_type=payload.block_type,
+                target_patterns=source_patterns,
+            )
+            target_path.write_text(updated_target, encoding="utf-8")
+
+        self.sync_index()
+        updated_source = self.get_note(identifier=source_doc.id)
+        return updated_source or source_doc
 
     def promote_note(
         self,
@@ -495,6 +574,90 @@ class SlipboxVault:
 
         return promoted_doc
 
+    def create_canvas(self, payload: CreateCanvasInput) -> tuple[CanvasDocument, str]:
+        """Creates a new Obsidian JSON Canvas 1.0 file in maps/."""
+        maps_dir = self._config.maps_path
+        maps_dir.mkdir(parents=True, exist_ok=True)
+
+        canvas_id, _ = generate_timestamp_and_date()
+        canvas_slug = generate_slug(text=payload.title)
+        filename = f"{canvas_id}.{canvas_slug}.canvas"
+        target_file = maps_dir / filename
+
+        while target_file.exists():
+            canvas_id, _ = generate_timestamp_and_date()
+            filename = f"{canvas_id}.{canvas_slug}.canvas"
+            target_file = maps_dir / filename
+
+        nodes = [CanvasNode(**n) for n in payload.nodes]
+        edges = [CanvasEdge(**e) for e in (payload.edges or [])]
+        doc = CanvasDocument(nodes=nodes, edges=edges)
+
+        canvas_dict = doc.model_dump(exclude_none=True)
+        target_file.write_text(
+            json.dumps(canvas_dict, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+        self.sync_index()
+        rel_path = str(target_file.relative_to(self._config.root_path))
+        return doc, rel_path
+
+    def get_canvas_content(self, identifier: str) -> str | None:
+        """Retrieves raw JSON content of a canvas file by ID or path."""
+        self.sync_index()
+        cleaned = identifier.strip()
+        cleaned_no_ext = cleaned.removesuffix(".canvas")
+
+        for p, info in self._canvas_cache.items():
+            if (
+                info["id"] == cleaned
+                or info["id"] == cleaned_no_ext
+                or info["relative_path"] == cleaned
+                or Path(info["relative_path"]).name == cleaned
+            ) and p.is_file():
+                return p.read_text(encoding="utf-8")
+        return None
+
+    def generate_manifest(self) -> dict[str, Any]:
+        """Generates a complete metadata-only manifest snapshot of the vault."""
+        self.sync_index()
+        all_notes = self.load_all_notes(folder=NoteFolder.ALL)
+        notes_metadata = [
+            {
+                "id": note.id,
+                "title": note.frontmatter.title,
+                "folder": note.folder,
+                "relative_path": note.relative_path,
+                "lang": note.frontmatter.lang,
+                "tags": note.frontmatter.tags,
+                "alias": note.frontmatter.alias,
+                "date": note.frontmatter.date,
+                "wikilinks": note.wikilinks,
+                "wikilinks_count": len(note.wikilinks),
+                "char_count": note.char_count,
+                "is_valid_zettelkasten": note.is_valid_zettelkasten,
+            }
+            for note in all_notes
+        ]
+
+        canvases_metadata = [
+            {
+                "id": c["id"],
+                "title": c["title"],
+                "relative_path": c["relative_path"],
+            }
+            for c in self._canvas_cache.values()
+        ]
+
+        return {
+            "generated_at": datetime.now().astimezone().isoformat(),
+            "vault_root": str(self._config.root_path.resolve()),
+            "stats": self.get_vault_stats().model_dump(),
+            "notes": notes_metadata,
+            "canvases": canvases_metadata,
+        }
+
     # [Public Statistics & Taxonomy Methods]
 
     def list_all_tags(self) -> list[TagCount]:
@@ -512,7 +675,7 @@ class SlipboxVault:
 
         inbox_count = sum(1 for n in all_notes if n.folder == FOLDER_INBOX)
         notes_count = sum(1 for n in all_notes if n.folder == FOLDER_NOTES)
-        maps_count = sum(1 for n in all_notes if n.folder == FOLDER_MAPS)
+        maps_count = sum(1 for n in all_notes if n.folder == FOLDER_MAPS) + len(self._canvas_cache)
 
         total_chars = sum(note.char_count for note in all_notes)
         avg_chars = (total_chars / len(all_notes)) if all_notes else 0.0

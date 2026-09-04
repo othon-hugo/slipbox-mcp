@@ -4,12 +4,14 @@ Parses CLI flags, initializes configuration, and launches the MCP transport.
 """
 
 import argparse
+import json
 import logging
 import sys
 from typing import Final
 
 from slipbox_mcp.config import SlipboxConfig
 from slipbox_mcp.server import create_server
+from slipbox_mcp.vault import SlipboxVault
 
 # [Constants & Invariants]
 
@@ -35,6 +37,11 @@ def main() -> None:
         type=str,
         default=None,
         help="Path to the Slipbox root directory (defaults to SLIPBOX_PATH or current working directory).",
+    )
+    parser.add_argument(
+        "--generate-manifest",
+        action="store_true",
+        help="Generate a metadata snapshot manifest.json at the vault root and exit.",
     )
     parser.add_argument(
         "--transport",
@@ -65,6 +72,17 @@ def main() -> None:
             config.root_path,
         )
         config.ensure_directories_exist()
+
+    if args.generate_manifest:
+        vault = SlipboxVault(config=config)
+        manifest_data = vault.generate_manifest()
+        manifest_file = config.root_path / "manifest.json"
+        manifest_file.write_text(
+            json.dumps(manifest_data, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        print(f"Manifest written successfully to: {manifest_file.resolve()}")
+        sys.exit(0)
 
     server = create_server(config=config)
 

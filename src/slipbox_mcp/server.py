@@ -9,13 +9,14 @@ from mcp.server.mcpserver import MCPServer
 
 from slipbox_mcp.config import SlipboxConfig
 from slipbox_mcp.models import (
+    CreateCanvasInput,
     CreateNoteInput,
+    LinkNotesInput,
     NoteFolder,
     SearchBlockTarget,
     SearchFilter,
-    TagCount,
     TagMatchMode,
-    UpdateNoteInput,
+    UnlinkNotesInput,
     VaultStats,
 )
 from slipbox_mcp.search import SlipboxSearchEngine
@@ -123,45 +124,33 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
         title: str,
         subtitle: str | None = None,
         body: str = "",
-        folder: str = "inbox",
         lang: str = "pt",
         tags: list[str] | None = None,
         alias: list[str] | None = None,
-        link_block: list[str] | str | None = None,
-        glossary_block: list[str] | str | None = None,
-        id: str | None = None,
-        slug: str | None = None,
-        overwrite: bool = False,
+        link_block: dict[str, str] | None = None,
+        glossary_block: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """Create a new note in the Slipbox preserving frontmatter and Zettelkasten structure.
+        """Create a new note strictly inside inbox/ preserving frontmatter and Zettelkasten structure.
 
         Args:
             title: Short title of the note for frontmatter and H1.
             subtitle: Optional subtitle to accompany the H1.
             body: Main content prose of the note.
-            folder: Destination folder ('inbox' or 'notes').
             lang: Language code ('pt', 'en', etc.).
             tags: List of taxonomic knowledge tags.
             alias: List of alternative aliases.
-            link_block: List or text of connected concepts ([[wikilinks]]).
-            glossary_block: List or text of glossary entries.
-            id: Custom 14-digit timestamp ID (auto-generated if omitted).
-            slug: Custom kebab-case slug (auto-generated from title if omitted).
-            overwrite: If True, allows overwriting an existing file.
+            link_block: Dict of connected concepts mapped to descriptions (e.g. {"target": "description"}).
+            glossary_block: Dict of vocabulary terms mapped to definitions (e.g. {"term": "definition"}).
         """
         payload = CreateNoteInput(
             title=title,
             subtitle=subtitle,
             body=body,
-            folder=folder,
             lang=lang,
             tags=tags,
             alias=alias,
             link_block=link_block,
             glossary_block=glossary_block,
-            id=id,
-            slug=slug,
-            overwrite=overwrite,
         )
 
         try:
@@ -175,62 +164,68 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             return {"success": False, "error": str(exc)}
 
     @mcp.tool()
-    def update_note(
-        note_id_or_path: str,
-        title: str | None = None,
-        subtitle: str | None = None,
-        body: str | None = None,
-        append_body: str | None = None,
-        tags: list[str] | None = None,
-        append_tags: list[str] | None = None,
-        alias: list[str] | None = None,
-        lang: str | None = None,
-        link_block: list[str] | str | None = None,
-        append_links: list[str] | None = None,
-        glossary_block: list[str] | str | None = None,
-        append_glossary: list[str] | None = None,
+    def link_notes(
+        source_id_or_path: str,
+        target_slug_or_id: str,
+        description: str,
+        bidirectional: bool = False,
+        block_type: str = "link-block",
     ) -> dict[str, Any]:
-        """Update an existing note while preserving its frontmatter and block integrity.
+        """Link a note to another note or concept placeholder in its backmatter block.
 
         Args:
-            note_id_or_path: Timestamp ID, filename, or relative path of the note to edit.
-            title: Updated title.
-            subtitle: Updated subtitle.
-            body: Replaces existing body.
-            append_body: Appends text to existing body.
-            tags: Replaces tags list.
-            append_tags: Adds new tags to existing tags.
-            alias: Replaces alias list.
-            lang: Updated language code.
-            link_block: Replaces link-block.
-            append_links: Appends new items to link-block.
-            glossary_block: Replaces glossary-block.
-            append_glossary: Appends new items to glossary-block.
+            source_id_or_path: Timestamp ID, filename, or relative path of the source note.
+            target_slug_or_id: Timestamp ID, filename, or concept placeholder name to link to.
+            description: Description or context of the connection.
+            bidirectional: If True, also adds a reverse link to the target note (if it exists).
+            block_type: Backmatter block to target ('link-block' or 'glossary-block').
         """
-        payload = UpdateNoteInput(
-            note_id_or_path=note_id_or_path,
-            title=title,
-            subtitle=subtitle,
-            body=body,
-            append_body=append_body,
-            tags=tags,
-            append_tags=append_tags,
-            alias=alias,
-            lang=lang,
-            link_block=link_block,
-            append_links=append_links,
-            glossary_block=glossary_block,
-            append_glossary=append_glossary,
+        payload = LinkNotesInput(
+            source_id_or_path=source_id_or_path,
+            target_slug_or_id=target_slug_or_id,
+            description=description,
+            bidirectional=bidirectional,
+            block_type=block_type,
         )
-
         try:
-            doc = vault.update_note(payload=payload)
+            doc = vault.link_notes(payload=payload)
             return {
                 "success": True,
                 "relative_path": doc.relative_path,
                 "note": doc.model_dump(),
             }
-        except (ValueError, FileExistsError, FileNotFoundError, OSError) as exc:
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
+    @mcp.tool()
+    def unlink_notes(
+        source_id_or_path: str,
+        target_slug_or_id: str,
+        bidirectional: bool = False,
+        block_type: str = "link-block",
+    ) -> dict[str, Any]:
+        """Remove a link to a target note or concept placeholder from a note's backmatter block.
+
+        Args:
+            source_id_or_path: Timestamp ID, filename, or relative path of the source note.
+            target_slug_or_id: Timestamp ID, filename, or concept placeholder to unlink.
+            bidirectional: If True, also removes reverse link from target note (if it exists).
+            block_type: Backmatter block to target ('link-block' or 'glossary-block').
+        """
+        payload = UnlinkNotesInput(
+            source_id_or_path=source_id_or_path,
+            target_slug_or_id=target_slug_or_id,
+            bidirectional=bidirectional,
+            block_type=block_type,
+        )
+        try:
+            doc = vault.unlink_notes(payload=payload)
+            return {
+                "success": True,
+                "relative_path": doc.relative_path,
+                "note": doc.model_dump(),
+            }
+        except (ValueError, FileNotFoundError, OSError) as exc:
             return {"success": False, "error": str(exc)}
 
     @mcp.tool()
@@ -259,9 +254,50 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             return {"success": False, "error": str(exc)}
 
     @mcp.tool()
-    def list_tags() -> list[TagCount]:
-        """List all unique tags across the Slipbox with their occurrence frequencies."""
-        return vault.list_all_tags()
+    def create_canvas(
+        title: str,
+        nodes: list[dict[str, Any]],
+        edges: list[dict[str, Any]] | None = None,
+        lang: str = "pt",
+        tags: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Create an Obsidian JSON Canvas 1.0 map inside maps/ folder.
+
+        Args:
+            title: Human-readable title of the canvas.
+            nodes: List of node dicts conforming to JSON Canvas 1.0 spec (id, type, x, y, width, height, etc.).
+            edges: Optional list of edge dicts conforming to JSON Canvas 1.0 spec (id, fromNode, toNode, etc.).
+            lang: Language code.
+            tags: Optional tags for the canvas.
+        """
+        payload = CreateCanvasInput(
+            title=title,
+            nodes=nodes,
+            edges=edges,
+            lang=lang,
+            tags=tags,
+        )
+        try:
+            doc, rel_path = vault.create_canvas(payload=payload)
+            return {
+                "success": True,
+                "relative_path": rel_path,
+                "canvas": doc.model_dump(exclude_none=True),
+            }
+        except (ValueError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
+    @mcp.tool()
+    def list_tags(include_counts: bool = False) -> list[dict[str, Any]]:
+        """List all unique tags across the Slipbox, optionally including occurrence frequencies.
+
+        Args:
+            include_counts: If True, includes frequency counts for each tag. Defaults to False.
+        """
+        tags = vault.list_all_tags()
+        if include_counts:
+            return [{"tag": t.tag, "count": t.count} for t in tags]
+        return [{"tag": t.tag} for t in tags]
 
     @mcp.tool()
     def get_vault_stats() -> VaultStats:
@@ -283,6 +319,14 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
         if doc:
             return doc.raw_content
         return f"Inbox note '{note_id}' not found."
+
+    @mcp.resource("slipbox://canvas/{canvas_id}")
+    def get_canvas_resource(canvas_id: str) -> str:
+        """Resource providing raw JSON Canvas content for a map in maps/."""
+        content = vault.get_canvas_content(identifier=canvas_id)
+        if content:
+            return content
+        return f"Canvas '{canvas_id}' not found."
 
     return mcp
 

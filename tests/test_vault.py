@@ -2,12 +2,12 @@
 Tests for SlipboxVault repository operations.
 """
 
-import pytest
-
 from slipbox_mcp.models import (
+    CreateCanvasInput,
     CreateNoteInput,
+    LinkNotesInput,
     NoteFolder,
-    UpdateNoteInput,
+    UnlinkNotesInput,
 )
 from slipbox_mcp.vault import SlipboxVault
 
@@ -50,12 +50,11 @@ def test_create_note_writes_standardized_file_and_validates_frontmatter(
         title="Controle de Constitucionalidade",
         subtitle="Mecanismo de Compatibilidade",
         body="Verificacao de compatibilidade de norma com a Constituicao.",
-        folder="inbox",
         lang="pt",
         tags=["direito-constitucional", "jurisdicao"],
         alias=["Controle Constitucional"],
-        link_block=["[[20260530121554.estado]]"],
-        glossary_block=["[[Supremacia Constitucional]]: norma superior"],
+        link_block={"20260530121554.estado": "relacao de poder"},
+        glossary_block={"Supremacia Constitucional": "norma superior"},
     )
 
     # Act
@@ -73,42 +72,76 @@ def test_create_note_writes_standardized_file_and_validates_frontmatter(
     assert created_file.exists()
 
 
-def test_create_note_existing_filename_without_overwrite_raises_error(
+def test_create_note_always_lands_in_inbox_and_avoids_collisions(
     vault: SlipboxVault,
 ) -> None:
     # Arrange
-    payload = CreateNoteInput(
-        id="20260530121554",
-        title="Estado",
-        body="Tentativa de sobrescrita.",
-        folder="notes",
-        overwrite=False,
-    )
-
-    # Act & Assert
-    with pytest.raises(FileExistsError):
-        vault.create_note(payload=payload)
-
-
-def test_update_note_appends_body_and_new_tags_without_overwriting_structure(
-    vault: SlipboxVault,
-) -> None:
-    # Arrange
-    payload = UpdateNoteInput(
-        note_id_or_path="20260530121554",
-        append_body="Adicionando novo paragrafo de analise.",
-        append_tags=["novo-tag-adicionado"],
-        append_links=["[[Novo Link]]: explicacao do link"],
-    )
+    payload1 = CreateNoteInput(title="Nota Sequencial")
+    payload2 = CreateNoteInput(title="Nota Sequencial")
 
     # Act
-    updated = vault.update_note(payload=payload)
+    doc1, path1 = vault.create_note(payload=payload1)
+    doc2, path2 = vault.create_note(payload=payload2)
 
     # Assert
-    assert "Adicionando novo paragrafo de analise." in updated.body
-    assert "novo-tag-adicionado" in updated.frontmatter.tags
-    assert "direito-administrativo" in updated.frontmatter.tags
-    assert "Novo Link" in updated.wikilinks
+    assert path1.startswith("inbox/")
+    assert path2.startswith("inbox/")
+    assert doc1.id != doc2.id
+    assert path1 != path2
+
+
+def test_link_notes_with_existing_target_and_bidirectional(vault: SlipboxVault) -> None:
+    # Arrange & Act
+    payload = LinkNotesInput(
+        source_id_or_path="20260530121138",
+        target_slug_or_id="20260530121554",
+        description="relacao estrutural",
+        bidirectional=True,
+    )
+    updated_source = vault.link_notes(payload=payload)
+
+    # Assert
+    assert "20260530121554.estado" in updated_source.wikilinks
+
+    target_doc = vault.get_note("20260530121554")
+    assert target_doc is not None
+    assert "20260530121138.aparato-estatal" in target_doc.wikilinks
+
+
+def test_link_notes_with_placeholder_target(vault: SlipboxVault) -> None:
+    # Arrange & Act
+    payload = LinkNotesInput(
+        source_id_or_path="20260530121554",
+        target_slug_or_id="Conceito Inexistente",
+        description="conceito futuro",
+        bidirectional=False,
+    )
+    updated_source = vault.link_notes(payload=payload)
+
+    # Assert
+    assert "Conceito Inexistente" in updated_source.wikilinks
+
+
+def test_unlink_notes_removes_link_from_block(vault: SlipboxVault) -> None:
+    # Arrange: Link first
+    link_payload = LinkNotesInput(
+        source_id_or_path="20260530121554",
+        target_slug_or_id="Conceito Temporario",
+        description="temporario",
+        bidirectional=False,
+    )
+    vault.link_notes(payload=link_payload)
+
+    # Act: Unlink
+    unlink_payload = UnlinkNotesInput(
+        source_id_or_path="20260530121554",
+        target_slug_or_id="Conceito Temporario",
+        bidirectional=False,
+    )
+    updated = vault.unlink_notes(payload=unlink_payload)
+
+    # Assert
+    assert "Conceito Temporario" not in updated.wikilinks
 
 
 def test_promote_note_moves_file_from_inbox_to_notes(vault: SlipboxVault) -> None:
@@ -124,6 +157,73 @@ def test_promote_note_moves_file_from_inbox_to_notes(vault: SlipboxVault) -> Non
     assert not inbox_file.exists()
     dest_file = vault.config.notes_path / "20260530121138.aparato-estatal.md"
     assert dest_file.exists()
+
+
+def test_create_canvas_writes_json_to_maps(vault: SlipboxVault) -> None:
+    # Arrange
+    payload = CreateCanvasInput(
+        title="Fluxo de Decisao",
+        nodes=[
+            {
+                "id": "n1",
+                "type": "text",
+                "text": "Inicio",
+                "x": 0,
+                "y": 0,
+                "width": 100,
+                "height": 100,
+            },
+            {
+                "id": "n2",
+                "type": "text",
+                "text": "Fim",
+                "x": 200,
+                "y": 0,
+                "width": 100,
+                "height": 100,
+            },
+        ],
+        edges=[
+            {
+                "id": "e1",
+                "fromNode": "n1",
+                "fromSide": "right",
+                "toNode": "n2",
+                "toSide": "left",
+            },
+        ],
+    )
+
+    # Act
+    doc, rel_path = vault.create_canvas(payload=payload)
+
+    # Assert
+    assert rel_path.startswith("maps/")
+    assert rel_path.endswith(".canvas")
+    assert len(doc.nodes) == 2
+    assert len(doc.edges) == 1
+
+    canvas_file = vault.config.root_path / rel_path
+    assert canvas_file.exists()
+
+
+def test_generate_manifest_contains_metadata_and_stats(vault: SlipboxVault) -> None:
+    # Act
+    manifest = vault.generate_manifest()
+
+    # Assert
+    assert "generated_at" in manifest
+    assert "vault_root" in manifest
+    assert "stats" in manifest
+    assert "notes" in manifest
+    assert "canvases" in manifest
+    assert len(manifest["notes"]) == 4
+
+    for note_info in manifest["notes"]:
+        assert "body" not in note_info
+        assert "raw_content" not in note_info
+        assert "title" in note_info
+        assert "id" in note_info
 
 
 def test_list_all_tags_and_vault_stats_calculate_correct_aggregates(
@@ -152,11 +252,11 @@ def test_vault_cache_hit_on_unmodified_files(vault: SlipboxVault) -> None:
     # Second load should return the exact same cached NoteDocument instances
     notes_second = vault.load_all_notes()
     assert len(notes_second) == 4
-    
+
     first_map = {n.id: n for n in notes_first}
     second_map = {n.id: n for n in notes_second}
-    for note_id in first_map:
-        assert first_map[note_id] is second_map[note_id]
+    for note_id, note_doc in first_map.items():
+        assert note_doc is second_map[note_id]
 
 
 def test_vault_cache_invalidates_on_file_modification(vault: SlipboxVault) -> None:
@@ -193,4 +293,3 @@ def test_vault_cache_evicts_deleted_files(vault: SlipboxVault) -> None:
     assert len(notes_after) == 3
     assert vault.get_note("20260601090000") is None
     assert vault.get_stats().total_notes == 3
-

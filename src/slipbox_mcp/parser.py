@@ -112,8 +112,8 @@ def serialize_note(
     title: str,
     subtitle: str | None = None,
     body: str = "",
-    link_block: list[str] | str | None = None,
-    glossary_block: list[str] | str | None = None,
+    link_block: dict[str, str] | list[str] | str | None = None,
+    glossary_block: dict[str, str] | list[str] | str | None = None,
 ) -> str:
     """Serializes note components into standard Zettelkasten Markdown format."""
     fm_dict: dict[str, Any] = {
@@ -288,13 +288,29 @@ def _extract_wikilinks(content: str) -> list[str]:
 
 def _format_delimited_block(
     block_name: str,
-    content: list[str] | str | None,
+    content: dict[str, str] | list[str] | str | None,
 ) -> str | None:
     if content is None:
         return None
 
-    if isinstance(content, list):
+    if isinstance(content, dict):
         lines: list[str] = []
+        for key, value in content.items():
+            k_clean = str(key).strip()
+            v_clean = str(value).strip()
+            if not k_clean:
+                continue
+            if not (k_clean.startswith("[[") and k_clean.endswith("]]")):
+                target = f"[[{k_clean}]]"
+            else:
+                target = k_clean
+            if v_clean:
+                lines.append(f"- {target}: {v_clean}")
+            else:
+                lines.append(f"- {target}")
+        inner = "\n".join(lines)
+    elif isinstance(content, list):
+        lines = []
         for item in content:
             stripped = item.strip()
             if not stripped:

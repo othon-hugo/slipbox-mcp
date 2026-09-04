@@ -4,7 +4,7 @@ Enforces frontmatter schema, timestamp ID formats, slug conventions, and note st
 """
 
 import re
-from datetime import UTC, datetime
+from datetime import datetime, timedelta
 from typing import Final
 
 from unidecode import unidecode
@@ -23,14 +23,41 @@ SLUG_REPEATED_HYPHENS_PATTERN: Final[re.Pattern[str]] = re.compile(r"-+")
 
 MIN_PERMANENT_NOTE_CHAR_COUNT: Final[int] = 200
 
+_last_generated_id: str = ""
+
 
 # [Public Normalization & Generation API]
 
 
+def generate_timestamp_and_date(now: datetime | None = None) -> tuple[str, str]:
+    """Generates a synchronized unique timestamp ID and human-readable date.
+
+    Guarantees monotonic advancement if multiple IDs are generated within the same second.
+    """
+    global _last_generated_id
+    current = now or datetime.now().astimezone()
+    candidate = current.strftime(DATE_FORMAT_ID)
+
+    if now is None and candidate <= _last_generated_id:
+        try:
+            last_dt = datetime.strptime(_last_generated_id, DATE_FORMAT_ID).replace(
+                tzinfo=current.tzinfo,
+            )
+            current = last_dt + timedelta(seconds=1)
+            candidate = current.strftime(DATE_FORMAT_ID)
+        except ValueError:
+            pass
+
+    if now is None:
+        _last_generated_id = candidate
+
+    return candidate, current.strftime(DATE_FORMAT_READABLE)
+
+
 def generate_timestamp_id(now: datetime | None = None) -> str:
     """Generates a unique 14-digit timestamp ID in AAAAMMDDHHMMSS 24-hour format."""
-    current = now or datetime.now().astimezone()
-    return current.strftime(DATE_FORMAT_ID)
+    id_str, _ = generate_timestamp_and_date(now=now)
+    return id_str
 
 
 def generate_formatted_date(now: datetime | None = None) -> str:
@@ -120,6 +147,7 @@ __all__: Final[list[str]] = [
     "build_filename",
     "generate_formatted_date",
     "generate_slug",
+    "generate_timestamp_and_date",
     "generate_timestamp_id",
     "is_valid_timestamp_id",
     "validate_frontmatter",

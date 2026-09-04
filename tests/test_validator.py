@@ -136,3 +136,12 @@ def test_validate_permanent_note_integrity_flags_missing_elements() -> None:
     assert any("link-block" in err for err in errors)
     assert any("glossary-block" in err for err in errors)
     assert any("threshold" in err for err in errors)
+
+
+def test_id_collision_avoidance_sequential_calls() -> None:
+    # Arrange & Act: generate 5 IDs sequentially in the same second
+    ids = [generate_timestamp_id() for _ in range(5)]
+
+    # Assert: All generated IDs must be unique and strictly increasing
+    assert len(set(ids)) == 5
+    assert ids == sorted(ids)

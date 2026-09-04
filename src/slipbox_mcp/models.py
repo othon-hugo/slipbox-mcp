@@ -3,7 +3,7 @@ Domain models for Slipbox notes, search parameters, and vault operations.
 """
 
 from enum import Enum
-from typing import Final
+from typing import Any, Final
 
 from pydantic import BaseModel, Field
 
@@ -197,7 +197,7 @@ class SearchResults(BaseModel):
 
 
 class CreateNoteInput(BaseModel):
-    """Payload for creating a new Slipbox note."""
+    """Payload for creating a new Slipbox note strictly inside inbox/."""
 
     title: str = Field(
         ...,
@@ -211,10 +211,6 @@ class CreateNoteInput(BaseModel):
         default="",
         description="Main explanatory prose of the note.",
     )
-    folder: str = Field(
-        default="inbox",
-        description="Destination folder ('inbox' or 'notes').",
-    )
     lang: str = Field(
         default="pt",
         description="Language code ('pt', 'en', etc.).",
@@ -227,82 +223,124 @@ class CreateNoteInput(BaseModel):
         default=None,
         description="List of alternative aliases.",
     )
-    link_block: list[str] | str | None = Field(
+    link_block: dict[str, str] | list[str] | str | None = Field(
         default=None,
-        description="Connected concepts for the link-block.",
+        description="Connected concepts for the link-block (dict of target -> connection description).",
     )
-    glossary_block: list[str] | str | None = Field(
+    glossary_block: dict[str, str] | list[str] | str | None = Field(
         default=None,
-        description="Vocabulary entries for the glossary-block.",
-    )
-    id: str | None = Field(
-        default=None,
-        description="Custom timestamp ID (auto-generated if omitted).",
-    )
-    slug: str | None = Field(
-        default=None,
-        description="Custom slug in kebab-case (auto-generated from title if omitted).",
-    )
-    overwrite: bool = Field(
-        default=False,
-        description="Allow overwriting if an identical filename exists.",
+        description="Vocabulary entries for the glossary-block (dict of term -> definition).",
     )
 
 
-class UpdateNoteInput(BaseModel):
-    """Payload for updating an existing note while preserving integrity."""
+class LinkNotesInput(BaseModel):
+    """Payload for linking two notes or a note to a concept placeholder."""
 
-    note_id_or_path: str = Field(
+    source_id_or_path: str = Field(
         ...,
-        description="Timestamp ID, filename, or relative path of the note.",
+        description="Note to add the link FROM (timestamp ID, filename, or relative path).",
     )
-    title: str | None = Field(
-        default=None,
-        description="Updated title (will update frontmatter and H1).",
+    target_slug_or_id: str = Field(
+        ...,
+        description="Note or concept to link TO (or placeholder if it does not exist yet).",
     )
-    subtitle: str | None = Field(
-        default=None,
-        description="Updated subtitle for H1.",
+    description: str = Field(
+        ...,
+        description="Nature or explanation of the conceptual connection.",
     )
-    body: str | None = Field(
-        default=None,
-        description="Replaces the body content if provided.",
+    bidirectional: bool = Field(
+        default=False,
+        description="If True, also attempt to add a reverse link in the target note.",
     )
-    append_body: str | None = Field(
+    block_type: str = Field(
+        default="link-block",
+        description="Target backmatter block: 'link-block' or 'glossary-block'.",
+    )
+
+
+class UnlinkNotesInput(BaseModel):
+    """Payload for unlinking a concept or note from a note's backmatter."""
+
+    source_id_or_path: str = Field(
+        ...,
+        description="Note to remove the link FROM (timestamp ID, filename, or relative path).",
+    )
+    target_slug_or_id: str = Field(
+        ...,
+        description="Note or concept wikilink target to unlink.",
+    )
+    bidirectional: bool = Field(
+        default=False,
+        description="If True, also attempt to remove the reverse link in the target note.",
+    )
+    block_type: str = Field(
+        default="link-block",
+        description="Target backmatter block: 'link-block' or 'glossary-block'.",
+    )
+
+
+class CanvasNode(BaseModel):
+    """A node inside an Obsidian JSON Canvas 1.0 file."""
+
+    id: str = Field(..., description="Unique node identifier.")
+    type: str = Field(..., description="Node type: 'text', 'file', 'link', or 'group'.")
+    x: int = Field(..., description="X coordinate in pixels.")
+    y: int = Field(..., description="Y coordinate in pixels.")
+    width: int = Field(..., description="Width in pixels.")
+    height: int = Field(..., description="Height in pixels.")
+    color: str | None = Field(default=None, description="Optional color preset (1-6) or hex.")
+    text: str | None = Field(default=None, description="Markdown content for 'text' nodes.")
+    file: str | None = Field(default=None, description="Relative vault path for 'file' nodes.")
+    subpath: str | None = Field(default=None, description="Optional heading or block in file.")
+    url: str | None = Field(default=None, description="URL for 'link' nodes.")
+    label: str | None = Field(default=None, description="Label for 'group' nodes.")
+    background: str | None = Field(default=None, description="Background image path for group nodes.")
+    backgroundStyle: str | None = Field(default=None, description="Background style for group nodes.")
+
+
+class CanvasEdge(BaseModel):
+    """A directed edge connecting two nodes in an Obsidian Canvas."""
+
+    id: str = Field(..., description="Unique edge identifier.")
+    fromNode: str = Field(..., description="Source node ID.")
+    fromSide: str = Field(default="right", description="Source anchor side: 'top', 'right', 'bottom', 'left'.")
+    toNode: str = Field(..., description="Target node ID.")
+    toSide: str = Field(default="left", description="Target anchor side: 'top', 'right', 'bottom', 'left'.")
+    fromEnd: str | None = Field(default=None, description="Source endpoint style: 'none' or 'arrow'.")
+    toEnd: str | None = Field(default="arrow", description="Target endpoint style: 'none' or 'arrow'.")
+    color: str | None = Field(default=None, description="Optional color preset (1-6) or hex.")
+    label: str | None = Field(default=None, description="Optional edge label.")
+
+
+class CanvasDocument(BaseModel):
+    """Complete representation of an Obsidian JSON Canvas 1.0 file."""
+
+    nodes: list[CanvasNode] = Field(default_factory=list)
+    edges: list[CanvasEdge] = Field(default_factory=list)
+
+
+class CreateCanvasInput(BaseModel):
+    """Payload for creating a new Obsidian Canvas map."""
+
+    title: str = Field(
+        ...,
+        description="Human-readable title for the canvas.",
+    )
+    nodes: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="List of node dictionaries conforming to JSON Canvas 1.0.",
+    )
+    edges: list[dict[str, Any]] | None = Field(
         default=None,
-        description="Appends text to the existing body.",
+        description="Optional list of edge dictionaries conforming to JSON Canvas 1.0.",
+    )
+    lang: str = Field(
+        default="pt",
+        description="Language code for the canvas.",
     )
     tags: list[str] | None = Field(
         default=None,
-        description="Replaces tags list if provided.",
-    )
-    append_tags: list[str] | None = Field(
-        default=None,
-        description="Adds new tags to existing tags without duplicating.",
-    )
-    alias: list[str] | None = Field(
-        default=None,
-        description="Replaces alias list if provided.",
-    )
-    lang: str | None = Field(
-        default=None,
-        description="Updated language code.",
-    )
-    link_block: list[str] | str | None = Field(
-        default=None,
-        description="Replaces the entire link-block content.",
-    )
-    append_links: list[str] | None = Field(
-        default=None,
-        description="Appends new connection entries to the link-block.",
-    )
-    glossary_block: list[str] | str | None = Field(
-        default=None,
-        description="Replaces the entire glossary-block content.",
-    )
-    append_glossary: list[str] | None = Field(
-        default=None,
-        description="Appends new glossary entries to the glossary-block.",
+        description="Optional taxonomic tags for the canvas.",
     )
 
 
@@ -328,7 +366,12 @@ class VaultStats(BaseModel):
 
 
 __all__: Final[list[str]] = [
+    "CanvasDocument",
+    "CanvasEdge",
+    "CanvasNode",
+    "CreateCanvasInput",
     "CreateNoteInput",
+    "LinkNotesInput",
     "NoteDocument",
     "NoteFolder",
     "NoteFrontmatter",
@@ -339,6 +382,6 @@ __all__: Final[list[str]] = [
     "SearchResults",
     "TagCount",
     "TagMatchMode",
-    "UpdateNoteInput",
+    "UnlinkNotesInput",
     "VaultStats",
 ]

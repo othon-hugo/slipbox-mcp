@@ -1,13 +1,13 @@
 ---
 name: slipbox-mcp
-description: Use when managing, searching, creating, updating, or promoting Zettelkasten knowledge notes, wikilinks, backlinks, tags, and slipbox vaults via the slipbox MCP tools.
+description: Use when managing, searching, creating, linking, unlinking, or promoting Zettelkasten knowledge notes, wikilinks, backlinks, tags, canvases, and slipbox vaults via the slipbox MCP tools.
 ---
 
 # Slipbox MCP Skill
 
 ## Overview
 
-The `slipbox-mcp` skill guides the agent in managing a digital Zettelkasten / Slipbox knowledge base using structured MCP tools. It enforces atomic note principles, standard timestamp identification (`YYYYMMDDHHMMSS`), YAML frontmatter integrity, delimited metadata blocks, and bidirectional wikilinking.
+The `slipbox-mcp` skill guides the agent in managing a digital Zettelkasten / Slipbox knowledge base using structured MCP tools. It enforces atomic note principles, standard timestamp identification (`YYYYMMDDHHMMSS`), YAML frontmatter integrity, delimited metadata blocks, bidirectional wikilinking, and Obsidian Canvas generation.
 
 ---
 
@@ -15,10 +15,11 @@ The `slipbox-mcp` skill guides the agent in managing a digital Zettelkasten / Sl
 
 Use this skill when:
 
-- Creating fleeting or literature notes in `inbox/`.
+- Creating fleeting or literature notes strictly in `inbox/`.
 - Promoting validated, permanent atomic notes to `notes/`.
+- Creating Obsidian Canvas maps in `maps/`.
+- Connecting or disconnecting notes with `link_notes` or `unlink_notes`.
 - Searching for concepts, tags, backlinks (`links_to`), forward links (`links_from`), or unconnected notes (`orphans_only`).
-- Updating existing notes without breaking YAML frontmatter, `%% link-block %%`, or `%% glossary-block %%`.
 - Inspecting taxonomy (`list_tags`) or vault health metrics (`get_vault_stats`).
 
 Do **NOT** use this skill for:
@@ -30,15 +31,17 @@ Do **NOT** use this skill for:
 
 ## MCP Tools Quick Reference
 
-| Tool              | Purpose                                                                     | Key Arguments                                                                                               |
-| :---------------- | :-------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
-| `search_notes`    | Filter notes by text, regex, tag, date range, links, or orphan status       | `query`, `tags`, `tag_match_mode`, `links_to`, `links_from`, `orphans_only`, `folder`, `block_target`       |
-| `get_note`        | Retrieve note content & parsed metadata by ID, filename, or path            | `identifier` (e.g. `20260530121554`, `20260530121554.estado.md`, or title)                                  |
-| `create_note`     | Create a new structured note with frontmatter and blocks                    | `title`, `subtitle`, `body`, `folder` (`inbox` \| `notes`), `tags`, `alias`, `link_block`, `glossary_block` |
-| `update_note`     | Modify or append to body, tags, aliases, or blocks safely                   | `note_id_or_path`, `append_body`, `append_tags`, `append_links`, `append_glossary`, `title`, `body`         |
-| `promote_note`    | Move fleeting note from `inbox/` to `notes/` with permanent integrity check | `note_id_or_path`, `overwrite`                                                                              |
-| `list_tags`       | List all unique tags with usage frequency counts                            | _(None)_                                                                                                    |
-| `get_vault_stats` | Global vault statistics (totals, orphans, languages, avg char count)        | _(None)_                                                                                                    |
+| Tool              | Purpose                                                                     | Key Arguments                                                                                         |
+| :---------------- | :-------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- |
+| `search_notes`    | Filter notes by text, regex, tag, date range, links, or orphan status       | `query`, `tags`, `tag_match_mode`, `links_to`, `links_from`, `orphans_only`, `folder`, `block_target` |
+| `get_note`        | Retrieve note content & parsed metadata by ID, filename, or path            | `identifier` (e.g. `20260530121554`, `20260530121554.estado.md`, or title)                            |
+| `create_note`     | Create a new structured note strictly inside `inbox/`                       | `title`, `subtitle`, `body`, `lang`, `tags`, `alias`, `link_block` (dict), `glossary_block` (dict)    |
+| `link_notes`      | Connect note to another note or concept placeholder in backmatter block     | `source_id_or_path`, `target_slug_or_id`, `description`, `bidirectional`, `block_type`                |
+| `unlink_notes`    | Remove a link or concept placeholder from backmatter block                  | `source_id_or_path`, `target_slug_or_id`, `bidirectional`, `block_type`                               |
+| `promote_note`    | Move fleeting note from `inbox/` to `notes/` with permanent integrity check | `note_id_or_path`, `overwrite`                                                                        |
+| `create_canvas`   | Create an Obsidian JSON Canvas 1.0 map inside `maps/`                       | `title`, `nodes`, `edges`, `lang`, `tags`                                                             |
+| `list_tags`       | List all unique tags (counts hidden by default)                             | `include_counts` (default `False`)                                                                    |
+| `get_vault_stats` | Global vault statistics (totals, orphans, languages, avg char count)        | _(None)_                                                                                              |
 
 ---
 
@@ -46,12 +49,12 @@ Do **NOT** use this skill for:
 
 ### 1. Capturing Fleeting Notes (`inbox/`)
 
-When capturing a new idea, reference, or preliminary summary:
+All new notes are created strictly in `inbox/` with automatically generated 14-digit timestamp IDs and kebab-case slugs:
 
-1. Call `create_note` with `folder="inbox"`.
+1. Call `create_note`.
 2. Provide a clear, atomic `title` and optional `subtitle`.
 3. Add relevant topic tags in kebab-case (e.g., `["direito-administrativo", "teoria-geral"]`).
-4. If related notes are known, link them in `link_block` using `[[YYYYMMDDHHMMSS.slug]]` format.
+4. Pass structured key-value dictionaries for `link_block` and `glossary_block`. If target files do not exist yet, concept placeholder names are supported.
 
 ```json
 // Example: create_note
@@ -59,13 +62,15 @@ When capturing a new idea, reference, or preliminary summary:
   "title": "Aparato Estatal",
   "subtitle": "Estrutura Instrumental do Estado",
   "body": "O aparato estatal representa o conjunto técnico e administrativo...",
-  "folder": "inbox",
   "lang": "pt",
   "tags": ["direito-administrativo", "organizacao"],
-  "link_block": ["[[20260530121554.estado]]: conceito central de Estado"],
-  "glossary_block": [
-    "[[Orgaos Publicos]]: centros de competencia despersonalizados"
-  ]
+  "link_block": {
+    "20260530121554.estado": "conceito central de Estado",
+    "Poder Publico": "capacidade de comando estatal (placeholder)"
+  },
+  "glossary_block": {
+    "Orgaos Publicos": "centros de competencia despersonalizados"
+  }
 }
 ```
 
@@ -73,7 +78,7 @@ When capturing a new idea, reference, or preliminary summary:
 
 ### 2. Searching & Discovering Connections
 
-Before creating or updating notes, discover related existing thoughts:
+Before creating or linking notes, discover related existing thoughts:
 
 - **Text or Regex Search**:
   ```json
@@ -98,7 +103,37 @@ Before creating or updating notes, discover related existing thoughts:
 
 ---
 
-### 3. Promoting Fleeting Notes to Permanent Notes (`notes/`)
+### 3. Linking & Unlinking Notes
+
+Use `link_notes` and `unlink_notes` to structure conceptual connections:
+
+- If the target note exists in the vault, the tool links via `[[YYYYMMDDHHMMSS.slug]]: description`.
+- If the target does not exist, the tool links via placeholder `[[Normal Concept Name]]: description`.
+- Set `bidirectional=True` to also link back from the target note (if it exists).
+
+```json
+// Example: link_notes
+{
+  "source_id_or_path": "20260530121554",
+  "target_slug_or_id": "20260530122128.governo",
+  "description": "relacao de subordinacao e controle",
+  "bidirectional": true,
+  "block_type": "link-block"
+}
+```
+
+```json
+// Example: unlink_notes
+{
+  "source_id_or_path": "20260530121554",
+  "target_slug_or_id": "20260530122128.governo",
+  "bidirectional": true
+}
+```
+
+---
+
+### 4. Promoting Fleeting Notes to Permanent Notes (`notes/`)
 
 Permanent notes represent refined, standalone knowledge that must link to other ideas in the web of thoughts.
 
@@ -115,31 +150,63 @@ Permanent notes represent refined, standalone knowledge that must link to other 
 
 ---
 
-### 4. Updating Notes & Appending Connections
+### 5. Creating Obsidian Canvas Maps (`maps/`)
 
-Use `update_note` to incrementally expand notes without overwriting the entire document:
-
-- **Append insights**: Pass `append_body="New paragraph..."`
-- **Add new tags**: Pass `append_tags=["novo-topico"]`
-- **Add related links**: Pass `append_links=["[[20260530122128.governo]]: orgao diretivo"]`
-- **Add glossary items**: Pass `append_glossary=["[[Soberania]]: poder supremo"]`
+Use `create_canvas` to visualize knowledge structures, concept maps, or study boards conforming to JSON Canvas 1.0:
 
 ```json
-// Example: update_note
+// Example: create_canvas
 {
-  "note_id_or_path": "20260530121554",
-  "append_tags": ["teoria-politica"],
-  "append_links": [
-    "[[20260530122128.governo]]: relacao de subordinacao e controle"
+  "title": "Mapa de Teoria do Estado",
+  "nodes": [
+    {
+      "id": "node-1",
+      "type": "file",
+      "file": "notes/20260530121554.estado.md",
+      "x": 0,
+      "y": 0,
+      "width": 300,
+      "height": 200
+    },
+    {
+      "id": "node-2",
+      "type": "text",
+      "text": "### Soberania e Governo\nDesdobramentos do poder.",
+      "x": 400,
+      "y": 0,
+      "width": 260,
+      "height": 180
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "fromNode": "node-1",
+      "fromSide": "right",
+      "toNode": "node-2",
+      "toSide": "left",
+      "label": "fundamenta"
+    }
   ]
 }
 ```
 
 ---
 
+### 6. Editing Note Prose
+
+Because automated document-wide rewriting tools are dangerous to note integrity, `update_note` is deprecated/removed.
+To edit existing prose:
+
+1. Use standard filesystem tools (`replace_file_content` or `multi_replace_file_content`).
+2. Preserve existing YAML frontmatter and `%% link-block %%` / `%% glossary-block %%` boundaries.
+3. Use `link_notes` and `unlink_notes` for modifying relationship blocks.
+
+---
+
 ## Formatting & Structural Rules
 
-1. **Filename Convention**: Standard notes follow `YYYYMMDDHHMMSS.slug.md` (e.g. `20260530121554.estado.md`).
+1. **Filename Convention**: Standard notes follow `YYYYMMDDHHMMSS.slug.md` (e.g. `20260530121554.estado.md`). Canvases follow `YYYYMMDDHHMMSS.slug.canvas`.
 2. **YAML Frontmatter**: Every note must contain valid YAML frontmatter between `---` delimiters:
    ```yaml
    ---
@@ -157,15 +224,15 @@ Use `update_note` to incrementally expand notes without overwriting the entire d
 3. **Delimited Blocks**:
    - `%% link-block ... %%` for relationship links and annotations.
    - `%% glossary-block ... %%` for conceptual term definitions.
-4. **Wikilinks**: Always reference notes using `[[ID.slug]]` or `[[ID.slug|Custom Display Text]]`.
+4. **Wikilinks**: Always reference existing notes using `[[ID.slug]]` (e.g. `[[20260530121554.estado]]`) or placeholders `[[Concept Name]]`.
 
 ---
 
 ## Common Mistakes & Antipatterns
 
-| Mistake                                    | Why it Fails                                                              | Correct Approach                                           |
-| :----------------------------------------- | :------------------------------------------------------------------------ | :--------------------------------------------------------- |
-| Writing raw files directly with file tools | Bypasses frontmatter validation, block serialization, and slug formatting | Always use `create_note`, `update_note`, or `promote_note` |
-| Overwriting body when appending            | Erases previous knowledge and annotations                                 | Use `append_body`, `append_tags`, `append_links`           |
-| Promoting without links                    | Permanent notes without connections become unreachable orphans            | Add wikilinks in `link_block` before promoting             |
-| Using ad-hoc non-timestamp IDs             | Breaks date-based chronological ordering and unique referencing           | Let `create_note` auto-generate 14-digit timestamp IDs     |
+| Mistake                                        | Why it Fails                                                                 | Correct Approach                                           |
+| :--------------------------------------------- | :--------------------------------------------------------------------------- | :--------------------------------------------------------- |
+| Specifying destination folder in `create_note` | `create_note` strictly writes to `inbox/` to ensure review before promotion  | Use `create_note` then `promote_note` when ready           |
+| Attempting to use removed `update_note`        | `update_note` has been removed to protect against destructive LLM overwrites | Edit files directly with editor tools, or use `link_notes` |
+| Promoting without links                        | Permanent notes without connections become unreachable orphans               | Add wikilinks in `link_block` before promoting             |
+| Manually naming canvas or note files           | Breaks monotonic timestamping and slug collision avoidance                   | Use `create_note` and `create_canvas` to handle naming     |
