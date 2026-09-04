@@ -2,6 +2,9 @@
 Tests for SlipboxSearchEngine granular query filters and graph traversal.
 """
 
+import pytest
+
+from slipbox_mcp.exceptions import InvalidQueryError
 from slipbox_mcp.models import (
     SearchBlockTarget,
     SearchFilter,
@@ -136,3 +139,25 @@ def test_search_by_orphans_only_finds_unconnected_notes(vault: SlipboxVault) -> 
     # Assert
     assert results.total == 1
     assert results.results[0].id == "20260601090000"
+
+
+def test_search_engine_rejects_none_vault() -> None:
+    # Arrange & Act & Assert
+    with pytest.raises(TypeError, match="cannot be None"):
+        SlipboxSearchEngine(vault=None)  # type: ignore[arg-type]
+
+
+def test_search_with_invalid_regex_raises_actionable_error(
+    vault: SlipboxVault,
+) -> None:
+    # Arrange
+    engine = SlipboxSearchEngine(vault=vault)
+    filter_params = SearchFilter(query="[invalid-pattern", is_regex=True)
+
+    # Act & Assert
+    with pytest.raises(InvalidQueryError) as exc_info:
+        engine.search(filter_params=filter_params)
+
+    assert "[invalid-pattern" in str(exc_info.value)
+    assert exc_info.value.hint is not None
+

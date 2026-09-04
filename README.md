@@ -142,7 +142,7 @@ Granular search across notes with text matching, metadata filters, block targeti
 | `query`          | `string`        | `null`  | Full-text query or regex pattern.                                                           |
 | `is_regex`       | `boolean`       | `false` | Treat `query` as a regular expression.                                                      |
 | `folder`         | `string`        | `"all"` | Target directory (`"inbox"`, `"notes"`, `"maps"`, `"all"`).                                 |
-| `lang`           | `string`        | `null`  | Filter by language code (e.g. `"pt"`, `"en"`).                                              |
+| `language`       | `string`        | `null`  | Filter by language code (e.g. `"pt"`, `"en"`).                                              |
 | `tags`           | `array[string]` | `null`  | List of tags to filter by.                                                                  |
 | `tag_match_mode` | `string`        | `"any"` | `"any"` (OR condition) or `"all"` (AND condition).                                          |
 | `date_from`      | `string`        | `null`  | Filter notes on or after timestamp (`YYYY-MM-DD` or `YYYYMMDDHHMMSS`).                      |
@@ -164,51 +164,62 @@ Fetch complete note details, structured frontmatter, parsed blocks, and raw cont
 
 ### `create_note`
 
-Create a new note adhering to Zettelkasten rules and standardized filenames.
+Create a new note strictly inside `inbox/` adhering to Zettelkasten rules and standardized filenames.
 
 | Parameter        | Type            | Default      | Description                                               |
 | :--------------- | :-------------- | :----------- | :-------------------------------------------------------- |
-| `title`          | `string`        | _(Required)_ | Short title of the concept.                               |
-| `subtitle`       | `string`        | `null`       | Subtitle for the `# Title: Subtitle` heading.             |
+| `title`          | `string`        | _(Required)_ | Short title of the concept for frontmatter and H1.        |
+| `subtitle`       | `string`        | `null`       | Optional subtitle for the `# Title: Subtitle` heading.    |
 | `body`           | `string`        | `""`         | Main body text.                                           |
-| `folder`         | `string`        | `"inbox"`    | Target folder (`"inbox"` or `"notes"`).                   |
-| `lang`           | `string`        | `"pt"`       | Language code.                                            |
+| `language`       | `string`        | `"pt"`       | Language code (e.g. `"pt"`, `"en"`).                      |
 | `tags`           | `array[string]` | `[]`         | List of taxonomic tags.                                   |
-| `alias`          | `array[string]` | `[]`         | Alternative names.                                        |
-| `link_block`     | `array[string]` | `null`       | Connected concepts (`[[wikilinks]]` with explanation).    |
-| `glossary_block` | `array[string]` | `null`       | Glossary terms with definitions and memory hooks.         |
-| `id`             | `string`        | `null`       | Custom 14-digit timestamp ID (auto-generated if omitted). |
-| `slug`           | `string`        | `null`       | Custom slug (auto-generated in kebab-case if omitted).    |
-| `overwrite`      | `boolean`       | `false`      | Allow overwriting existing file if identical.             |
+| `alias`          | `array[string]` | `[]`         | Alternative names or cross-lingual aliases.               |
+| `link_block`     | `object`        | `null`       | Connected concepts (mapping of target to description).    |
+| `glossary_block` | `object`        | `null`       | Vocabulary definitions (mapping of term to definition).   |
 
-### `update_note`
+### `link_notes`
 
-Update an existing note while preserving frontmatter, structure, and delimiter blocks.
+Connect two notes or link a concept placeholder in backmatter blocks (`link-block` or `glossary-block`) with optional bidirectional updates.
 
-| Parameter         | Type            | Description                            |
-| :---------------- | :-------------- | :------------------------------------- |
-| `note_id_or_path` | `string`        | Target note identifier or path.        |
-| `title`           | `string`        | Updated title.                         |
-| `subtitle`        | `string`        | Updated subtitle.                      |
-| `body`            | `string`        | Replaces body content.                 |
-| `append_body`     | `string`        | Appends new paragraphs to the body.    |
-| `tags`            | `array[string]` | Replaces tags list.                    |
-| `append_tags`     | `array[string]` | Adds new tags to existing tags.        |
-| `alias`           | `array[string]` | Replaces aliases.                      |
-| `lang`            | `string`        | Updated language code.                 |
-| `link_block`      | `array[string]` | Replaces link-block contents.          |
-| `append_links`    | `array[string]` | Appends new links to link-block.       |
-| `glossary_block`  | `array[string]` | Replaces glossary-block contents.      |
-| `append_glossary` | `array[string]` | Appends new entries to glossary-block. |
+| Parameter           | Type      | Default        | Description                                               |
+| :------------------ | :-------- | :------------- | :-------------------------------------------------------- |
+| `source_id_or_path` | `string`  | _(Required)_   | Source note identifier or relative path.                  |
+| `target_slug_or_id` | `string`  | _(Required)_   | Target note identifier, filename, or concept placeholder. |
+| `description`       | `string`  | _(Required)_   | Context or nature of the connection.                      |
+| `bidirectional`     | `boolean` | `false`        | If `true`, also inserts a reverse link in target note.    |
+| `block_type`        | `string`  | `"link-block"` | Target block (`"link-block"` or `"glossary-block"`).      |
+
+### `unlink_notes`
+
+Remove a link to a target note or concept placeholder from a note's backmatter block.
+
+| Parameter           | Type      | Default        | Description                                               |
+| :------------------ | :-------- | :------------- | :-------------------------------------------------------- |
+| `source_id_or_path` | `string`  | _(Required)_   | Source note identifier or relative path.                  |
+| `target_slug_or_id` | `string`  | _(Required)_   | Target note identifier, filename, or concept placeholder. |
+| `bidirectional`     | `boolean` | `false`        | If `true`, also removes reverse link in target note.      |
+| `block_type`        | `string`  | `"link-block"` | Target block (`"link-block"` or `"glossary-block"`).      |
 
 ### `promote_note`
 
-Promotes a note from `inbox/` to `notes/`, standardizing filename and validating permanent note integrity.
+Promotes a drafted note from `inbox/` to `notes/`, standardizing filename and validating permanent note integrity.
 
 | Parameter         | Type      | Default      | Description                                          |
 | :---------------- | :-------- | :----------- | :--------------------------------------------------- |
 | `note_id_or_path` | `string`  | _(Required)_ | Note identifier or relative path in `inbox/`.        |
 | `overwrite`       | `boolean` | `false`      | Allow overwriting in `notes/` if destination exists. |
+
+### `create_canvas`
+
+Create an Obsidian JSON Canvas 1.0 visual map inside `maps/`.
+
+| Parameter  | Type            | Default      | Description                                           |
+| :--------- | :-------------- | :----------- | :---------------------------------------------------- |
+| `title`    | `string`        | _(Required)_ | Canvas title used for filename and header.            |
+| `nodes`    | `array[object]` | `[]`         | List of JSON Canvas 1.0 nodes (`text`, `file`, etc.). |
+| `edges`    | `array[object]` | `[]`         | List of JSON Canvas 1.0 directed edges.              |
+| `language` | `string`        | `"pt"`       | Language code.                                        |
+| `tags`     | `array[string]` | `[]`         | Taxonomic tags.                                       |
 
 ### `list_tags`
 
@@ -220,7 +231,8 @@ Returns aggregate statistics: note counts per folder, unique tag counts, languag
 
 ## MCP Resources
 
-The server registers direct resource URIs for reading notes:
+The server registers direct resource URIs for reading notes and canvas visual maps:
 
 - `slipbox://notes/{note_id}`: Direct access to Markdown content for notes in `notes/`.
 - `slipbox://inbox/{note_id}`: Direct access to Markdown content for notes in `inbox/`.
+- `slipbox://canvas/{canvas_id}`: Direct access to JSON Canvas 1.0 content for maps in `maps/`.

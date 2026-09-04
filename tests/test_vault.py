@@ -2,6 +2,8 @@
 Tests for SlipboxVault repository operations.
 """
 
+import pytest
+
 from slipbox_mcp.models import (
     CreateCanvasInput,
     CreateNoteInput,
@@ -299,7 +301,7 @@ def test_link_and_unlink_notes_reject_all_and_invalid_block_types(
     vault: SlipboxVault,
 ) -> None:
     # link_notes with block_type="all"
-    with pytest.raises(ValueError, match="Non-idempotent operations must explicitly target 'link-block' or 'glossary-block'"):
+    with pytest.raises(ValueError, match="Invalid block_type 'all'"):
         vault.link_notes(
             LinkNotesInput(
                 source_id_or_path="20260530121554",
@@ -310,7 +312,7 @@ def test_link_and_unlink_notes_reject_all_and_invalid_block_types(
         )
 
     # unlink_notes with block_type="all"
-    with pytest.raises(ValueError, match="Non-idempotent operations must explicitly target 'link-block' or 'glossary-block'"):
+    with pytest.raises(ValueError, match="Invalid block_type 'all'"):
         vault.unlink_notes(
             UnlinkNotesInput(
                 source_id_or_path="20260530121554",
@@ -329,4 +331,11 @@ def test_link_and_unlink_notes_reject_all_and_invalid_block_types(
                 block_type="custom",
             )
         )
+
+
+def test_slipbox_vault_rejects_none_config() -> None:
+    # Arrange & Act & Assert
+    with pytest.raises(TypeError, match="cannot be None"):
+        SlipboxVault(config=None)  # type: ignore[arg-type]
+
 

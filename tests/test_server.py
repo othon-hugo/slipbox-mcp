@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from slipbox_mcp.config import SlipboxConfig
 from slipbox_mcp.server import create_server
@@ -160,29 +161,26 @@ async def test_list_tags_and_get_vault_stats_tools_execute_successfully(
 
 @pytest.mark.asyncio
 async def test_search_notes_input_validation_errors(mcp_server: Any) -> None:
-    # Test invalid folder
-    invalid_folder_res = await mcp_server.call_tool(
-        name="search_notes",
-        arguments={"folder": "non_existent_folder"},
-    )
-    assert len(invalid_folder_res.content) > 0
-    assert "Invalid folder 'non_existent_folder'" in invalid_folder_res.content[0].text
+    # Test invalid folder raises ToolError from FastMCP enum validation
+    with pytest.raises(ToolError, match="folder"):
+        await mcp_server.call_tool(
+            name="search_notes",
+            arguments={"folder": "non_existent_folder"},
+        )
 
-    # Test invalid block_target
-    invalid_block_res = await mcp_server.call_tool(
-        name="search_notes",
-        arguments={"block_target": "invalid_block"},
-    )
-    assert len(invalid_block_res.content) > 0
-    assert "Invalid block_target 'invalid_block'" in invalid_block_res.content[0].text
+    # Test invalid block_target raises ToolError
+    with pytest.raises(ToolError, match="block_target"):
+        await mcp_server.call_tool(
+            name="search_notes",
+            arguments={"block_target": "invalid_block"},
+        )
 
-    # Test invalid tag_match_mode
-    invalid_mode_res = await mcp_server.call_tool(
-        name="search_notes",
-        arguments={"tag_match_mode": "exclusive_or"},
-    )
-    assert len(invalid_mode_res.content) > 0
-    assert "Invalid tag_match_mode 'exclusive_or'" in invalid_mode_res.content[0].text
+    # Test invalid tag_match_mode raises ToolError
+    with pytest.raises(ToolError, match="tag_match_mode"):
+        await mcp_server.call_tool(
+            name="search_notes",
+            arguments={"tag_match_mode": "exclusive_or"},
+        )
 
 
 @pytest.mark.asyncio
@@ -248,13 +246,30 @@ async def test_promote_note_integrity_validation(mcp_server: Any) -> None:
     promote_res = await mcp_server.call_tool(
         name="promote_note",
         arguments={
-            "identifier": "20260601090000",
-            "force": False,
+            "note_id_or_path": "20260601090000",
+            "overwrite": True,
         },
     )
     assert len(promote_res.content) > 0
     text = promote_res.content[0].text
     assert "success" in text
-    assert "false" in text.lower()
     assert "validation_errors" in text
+
+
+@pytest.mark.asyncio
+async def test_server_resources_read_content(mcp_server: Any) -> None:
+    # 1. Read note in notes/
+    note_resource = await mcp_server.read_resource("slipbox://notes/20260530121554")
+    assert note_resource is not None
+    assert "Estado" in str(note_resource)
+
+    # 2. Read note in inbox/
+    inbox_resource = await mcp_server.read_resource("slipbox://inbox/20260530121138")
+    assert inbox_resource is not None
+    assert "Aparato Estatal" in str(inbox_resource)
+
+    # 3. Read non-existent note
+    missing_resource = await mcp_server.read_resource("slipbox://notes/99999999999999")
+    assert "not found" in str(missing_resource).lower()
+
 

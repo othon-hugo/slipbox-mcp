@@ -1,6 +1,8 @@
 """
 Vault management and file operations for Slipbox knowledge bases.
-Coordinates loading, creation, modification, and promotion of notes across folders.
+
+Coordinates loading, creation, modification, and promotion of notes across folders
+using atomic writes, rollback handlers, and blast-radius path containment.
 """
 
 import json
@@ -11,11 +13,29 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
 
+from slipbox_mcp.blocks import (
+    BLOCK_GLOSSARY,
+    BLOCK_LINK,
+    SUPPORTED_BLOCKS,
+    format_link_bullet,
+    insert_link_into_content,
+    remove_link_from_content,
+)
 from slipbox_mcp.config import (
     FOLDER_INBOX,
     FOLDER_MAPS,
     FOLDER_NOTES,
     SlipboxConfig,
+)
+from slipbox_mcp.exceptions import (
+    DuplicateNoteError,
+    InvalidBlockTypeError,
+    NoteNotFoundError,
+    PathTraversalError,
+)
+from slipbox_mcp.fs import (
+    atomic_write_text,
+    safe_resolve_child,
 )
 from slipbox_mcp.models import (
     CanvasDocument,
@@ -49,86 +69,23 @@ from slipbox_mcp.validator import (
 VALID_NOTE_EXTENSIONS: Final[tuple[str, ...]] = (".md", ".markdown")
 DEFAULT_LANGUAGE: Final[str] = "pt"
 
-logger = logging.getLogger("slipbox_mcp.vault")
+logger: logging.Logger = logging.getLogger("slipbox_mcp.vault")
 
 
-def _insert_link_into_content(content: str, block_type: str, new_line: str) -> str:
-    """Inserts a markdown link bullet into the specified backmatter block."""
-    pattern = re.compile(
-        rf"(%%\s*{re.escape(block_type)}\b[^\n]*\n)(.*?)(\n\s*%%|%%)",
-        re.DOTALL,
-    )
-    match = pattern.search(content)
-    if not match:
-        stripped = content.rstrip()
-        return f"{stripped}\n\n%% {block_type}\n{new_line}\n%%\n"
-
-    header = match.group(1)
-    inner = match.group(2).strip()
-
-    if new_line in inner:
-        return content
-
-    if inner:
-        new_inner = f"{inner}\n{new_line}"
-    else:
-        new_inner = new_line
-
-    start, end = match.span()
-    return content[:start] + f"{header}{new_inner}\n%%" + content[end:]
-
-
-def _remove_link_from_content(
-    content: str,
-    block_type: str,
-    target_patterns: list[str],
-) -> str:
-    """Removes any link line referencing the given target patterns from a block."""
-    pattern = re.compile(
-        rf"(%%\s*{re.escape(block_type)}\b[^\n]*\n)(.*?)(\n\s*%%|%%)",
-        re.DOTALL,
-    )
-    match = pattern.search(content)
-    if not match:
-        return content
-
-    header = match.group(1)
-    inner = match.group(2)
-    lines = inner.splitlines()
-    new_lines: list[str] = []
-
-    for line in lines:
-        should_remove = False
-        for tp in target_patterns:
-            if not tp:
-                continue
-            if f"[[{tp}]]" in line or f"[[{tp}:" in line or f"[[{tp}|" in line:
-                should_remove = True
-                break
-        if not should_remove:
-            new_lines.append(line)
-
-    start, end = match.span()
-    new_inner = "\n".join(new_lines).strip()
-    if new_inner:
-        replacement = f"{header}{new_inner}\n%%"
-    else:
-        replacement = f"%% {block_type}\n%%"
-
-    return content[:start] + replacement + content[end:]
-
-
-# [Domain Class]
+# [Domain Repository Class]
 
 
 class SlipboxVault:
-    """Provides high-level repository operations over the Slipbox filesystem."""
+    """High-level repository operations over the Slipbox filesystem."""
 
     def __init__(self, config: SlipboxConfig) -> None:
+        if config is None:
+            raise TypeError("SlipboxVault: 'config' dependency cannot be None.")
+
         self._config: SlipboxConfig = config
         self._config.ensure_directories_exist()
 
-        # [In-Memory Cache & Indices]
+        # In-Memory Cache & Indices
         self._cache: dict[Path, tuple[int, NoteDocument]] = {}
         self._canvas_cache: dict[Path, dict[str, Any]] = {}
         self._id_map: dict[str, NoteDocument] = {}
@@ -153,11 +110,11 @@ class SlipboxVault:
 
     @property
     def orphan_ids(self) -> set[str]:
-        """Set of note IDs identified as orphans (no in/out connections)."""
+        """Set of note IDs identified as orphans (zero in/out connections)."""
         self.sync_index()
         return self._orphan_ids
 
-    # [Index Synchronization & Invalidation]
+    # [Public Synchronization & Query Methods]
 
     def sync_index(self, force: bool = False) -> None:
         """Incrementally syncs the in-memory cache with the filesystem based on mtime."""
@@ -219,6 +176,7 @@ class SlipboxVault:
             for canvas_file in self._config.maps_path.glob("*.canvas"):
                 if canvas_file.name.startswith("."):
                     continue
+
                 res_cp = canvas_file.resolve()
                 existing_canvas.add(res_cp)
                 match = re.match(r"^(\d{14})\.(.+)\.canvas$", canvas_file.name)
@@ -237,6 +195,432 @@ class SlipboxVault:
 
         if modified or not self._indices_built:
             self._rebuild_indices()
+
+    def load_all_notes(
+        self,
+        folder: NoteFolder | str = NoteFolder.ALL,
+    ) -> list[NoteDocument]:
+        """Returns all cached notes matching the folder filter, syncing if needed."""
+        self.sync_index()
+        folder_str = (
+            folder.value if isinstance(folder, NoteFolder) else str(folder).lower()
+        )
+
+        if folder_str == NoteFolder.ALL.value or folder_str == "all":
+            return [doc for _, doc in self._cache.values()]
+
+        return [doc for _, doc in self._cache.values() if doc.folder == folder_str]
+
+    def get_note(self, identifier: str) -> NoteDocument | None:
+        """Finds a note by timestamp ID, relative path, filename, title, or alias in O(1)."""
+        cleaned = identifier.strip()
+        cleaned_no_ext = cleaned.removesuffix(".md")
+
+        # 1. Fast indexed cache lookup
+        cached = (
+            self._path_map.get(cleaned)
+            or self._id_map.get(cleaned_no_ext)
+            or self._path_map.get(cleaned_no_ext)
+            or self._path_map.get(cleaned.lower())
+            or self._path_map.get(cleaned_no_ext.lower())
+        )
+        if cached is not None:
+            return cached
+
+        # 2. Direct path check with blast-radius containment check
+        try:
+            direct_path = safe_resolve_child(
+                root_path=self._config.root_path,
+                candidate=cleaned,
+            )
+            if direct_path.is_file():
+                self.sync_index()
+                rel_str = str(direct_path.relative_to(self._config.root_path))
+                if rel_str in self._path_map:
+                    return self._path_map[rel_str]
+        except (PathTraversalError, ValueError):
+            return None
+
+        # 3. Targeted search for */<id>.*.md without scanning full vault
+        if is_valid_timestamp_id(id_str=cleaned_no_ext):
+            for target_dir in (
+                self._config.notes_path,
+                self._config.inbox_path,
+                self._config.maps_path,
+            ):
+                if target_dir.exists():
+                    matches = list(target_dir.glob(f"{cleaned_no_ext}*.md"))
+                    if matches:
+                        self.sync_index()
+                        return self._id_map.get(cleaned_no_ext)
+
+        # 4. Full sync fallback
+        self.sync_index()
+        return (
+            self._path_map.get(cleaned)
+            or self._id_map.get(cleaned_no_ext)
+            or self._path_map.get(cleaned_no_ext)
+            or self._path_map.get(cleaned.lower())
+            or self._path_map.get(cleaned_no_ext.lower())
+        )
+
+    # [Public Mutation Methods with Rollback Handlers]
+
+    def create_note(self, payload: CreateNoteInput) -> tuple[NoteDocument, str]:
+        """Creates a new note strictly targeting inbox/ with auto-generated ID and slug."""
+        target_dir = self._config.inbox_path
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        note_id, date_str = generate_timestamp_and_date()
+        note_slug = generate_slug(text=payload.title)
+        filename = build_filename(timestamp_id=note_id, slug=note_slug)
+        target_file = target_dir / filename
+
+        while target_file.exists():
+            note_id, date_str = generate_timestamp_and_date()
+            filename = build_filename(timestamp_id=note_id, slug=note_slug)
+            target_file = target_dir / filename
+
+        frontmatter = NoteFrontmatter(
+            id=note_id,
+            title=payload.title.strip(),
+            date=date_str,
+            language=payload.language or DEFAULT_LANGUAGE,
+            tags=payload.tags or [],
+            alias=payload.alias or [],
+        )
+
+        serialized_content = serialize_note(
+            frontmatter=frontmatter,
+            title=payload.title.strip(),
+            subtitle=payload.subtitle.strip() if payload.subtitle else None,
+            body=payload.body.strip(),
+            link_block=payload.link_block,
+            glossary_block=payload.glossary_block,
+        )
+
+        atomic_write_text(target_path=target_file, content=serialized_content)
+
+        self.sync_index()
+
+        rel_path = str(target_file.relative_to(self._config.root_path))
+        doc = self.get_note(identifier=note_id)
+        if doc is None:
+            doc = parse_note_content(
+                content=serialized_content,
+                file_path=target_file,
+                folder=FOLDER_INBOX,
+            )
+
+        return doc, rel_path
+
+    def link_notes(self, payload: LinkNotesInput) -> NoteDocument:
+        """Adds a link to a target note or concept with compensating rollback."""
+        if payload.block_type not in SUPPORTED_BLOCKS:
+            raise InvalidBlockTypeError(
+                block_type=payload.block_type,
+                allowed_blocks=SUPPORTED_BLOCKS,
+            )
+
+        source_doc = self.get_note(identifier=payload.source_id_or_path)
+        if source_doc is None:
+            raise NoteNotFoundError(identifier=payload.source_id_or_path)
+
+        target_doc = self.get_note(identifier=payload.target_slug_or_id)
+        desc = payload.description.strip() if payload.description else ""
+
+        if target_doc is not None:
+            target_ref = f"{target_doc.id}.{target_doc.slug}"
+        else:
+            clean_input = payload.target_slug_or_id.strip()
+            if clean_input.startswith("[[") and clean_input.endswith("]]"):
+                clean_input = clean_input[2:-2].strip()
+            target_ref = clean_input
+
+        link_line = format_link_bullet(target=target_ref, description=desc)
+
+        source_path = Path(source_doc.absolute_path)
+        original_source_content = source_path.read_text(encoding="utf-8")
+        updated_source_content = insert_link_into_content(
+            content=original_source_content,
+            block_type=payload.block_type,
+            new_line=link_line,
+        )
+
+        # Step 1: Write updated source note
+        atomic_write_text(target_path=source_path, content=updated_source_content)
+
+        # Step 2: If bidirectional, update target note with compensating rollback handler
+        if payload.bidirectional and target_doc is not None:
+            target_path = Path(target_doc.absolute_path)
+            original_target_content = target_path.read_text(encoding="utf-8")
+            source_ref = f"{source_doc.id}.{source_doc.slug}"
+            rev_line = format_link_bullet(target=source_ref, description=desc)
+
+            updated_target = insert_link_into_content(
+                content=original_target_content,
+                block_type=payload.block_type,
+                new_line=rev_line,
+            )
+
+            try:
+                atomic_write_text(target_path=target_path, content=updated_target)
+            except Exception as exc:
+                # Compensating rollback: restore source note to its original state
+                atomic_write_text(target_path=source_path, content=original_source_content)
+                self.sync_index()
+                raise exc
+
+        self.sync_index()
+        updated_source = self.get_note(identifier=source_doc.id)
+
+        return updated_source or source_doc
+
+    def unlink_notes(self, payload: UnlinkNotesInput) -> NoteDocument:
+        """Removes a link to a target note or concept with compensating rollback."""
+        if payload.block_type not in SUPPORTED_BLOCKS:
+            raise InvalidBlockTypeError(
+                block_type=payload.block_type,
+                allowed_blocks=SUPPORTED_BLOCKS,
+            )
+
+        source_doc = self.get_note(identifier=payload.source_id_or_path)
+        if source_doc is None:
+            raise NoteNotFoundError(identifier=payload.source_id_or_path)
+
+        target_doc = self.get_note(identifier=payload.target_slug_or_id)
+        clean_target = payload.target_slug_or_id.strip()
+        if clean_target.startswith("[[") and clean_target.endswith("]]"):
+            clean_target = clean_target[2:-2].strip()
+
+        target_patterns = [clean_target]
+        if target_doc is not None:
+            target_patterns.extend([
+                target_doc.id,
+                target_doc.slug,
+                f"{target_doc.id}.{target_doc.slug}",
+                target_doc.frontmatter.title,
+            ])
+
+        source_path = Path(source_doc.absolute_path)
+        original_source_content = source_path.read_text(encoding="utf-8")
+        updated_source_content = remove_link_from_content(
+            content=original_source_content,
+            block_type=payload.block_type,
+            target_patterns=target_patterns,
+        )
+
+        # Step 1: Write updated source note
+        atomic_write_text(target_path=source_path, content=updated_source_content)
+
+        # Step 2: If bidirectional, remove reverse link with compensating rollback handler
+        if payload.bidirectional and target_doc is not None:
+            source_patterns = [
+                source_doc.id,
+                source_doc.slug,
+                f"{source_doc.id}.{source_doc.slug}",
+                source_doc.frontmatter.title,
+            ]
+            target_path = Path(target_doc.absolute_path)
+            original_target_content = target_path.read_text(encoding="utf-8")
+            updated_target = remove_link_from_content(
+                content=original_target_content,
+                block_type=payload.block_type,
+                target_patterns=source_patterns,
+            )
+
+            try:
+                atomic_write_text(target_path=target_path, content=updated_target)
+            except Exception as exc:
+                # Compensating rollback: restore source note to its original state
+                atomic_write_text(target_path=source_path, content=original_source_content)
+                self.sync_index()
+                raise exc
+
+        self.sync_index()
+        updated_source = self.get_note(identifier=source_doc.id)
+
+        return updated_source or source_doc
+
+    def promote_note(
+        self,
+        note_id_or_path: str,
+        overwrite: bool = False,
+        force: bool = False,
+    ) -> NoteDocument:
+        """Moves a note from inbox to notes directory with permanent validation and rollback."""
+        doc = self.get_note(identifier=note_id_or_path)
+        if doc is None:
+            raise NoteNotFoundError(identifier=note_id_or_path)
+
+        src_path = Path(doc.absolute_path)
+        dest_dir = self._config.notes_path
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        note_slug = doc.slug or generate_slug(text=doc.frontmatter.title)
+        standardized_name = build_filename(
+            timestamp_id=doc.frontmatter.id,
+            slug=note_slug,
+        )
+        dest_path = dest_dir / standardized_name
+
+        allow_overwrite = overwrite or force
+        if dest_path.exists() and not allow_overwrite and dest_path != src_path:
+            raise DuplicateNoteError(target_path=str(dest_path.name))
+
+        content = src_path.read_text(encoding="utf-8")
+
+        # Step 1: Atomically write to destination
+        atomic_write_text(target_path=dest_path, content=content)
+
+        # Step 2: Remove source if distinct, with rollback of destination on error
+        if src_path != dest_path and src_path.exists():
+            try:
+                src_path.unlink()
+            except Exception as exc:
+                if dest_path.exists():
+                    dest_path.unlink(missing_ok=True)
+                raise exc
+
+        self.sync_index()
+
+        promoted_doc = self.get_note(identifier=str(dest_path.relative_to(self._config.root_path)))
+        if promoted_doc is None:
+            promoted_doc = parse_note_content(
+                content=content,
+                file_path=dest_path,
+                folder=FOLDER_NOTES,
+            )
+
+        promoted_doc.validation_errors = validate_permanent_note_integrity(
+            doc=promoted_doc,
+        )
+
+        return promoted_doc
+
+    def create_canvas(self, payload: CreateCanvasInput) -> tuple[CanvasDocument, str]:
+        """Creates a new Obsidian JSON Canvas 1.0 file in maps/."""
+        maps_dir = self._config.maps_path
+        maps_dir.mkdir(parents=True, exist_ok=True)
+
+        canvas_id, _ = generate_timestamp_and_date()
+        canvas_slug = generate_slug(text=payload.title)
+        filename = f"{canvas_id}.{canvas_slug}.canvas"
+        target_file = maps_dir / filename
+
+        while target_file.exists():
+            canvas_id, _ = generate_timestamp_and_date()
+            filename = f"{canvas_id}.{canvas_slug}.canvas"
+            target_file = maps_dir / filename
+
+        nodes = [CanvasNode(**n) for n in payload.nodes]
+        edges = [CanvasEdge(**e) for e in (payload.edges or [])]
+        doc = CanvasDocument(nodes=nodes, edges=edges)
+
+        canvas_dict = doc.model_dump(exclude_none=True)
+        serialized_json = json.dumps(canvas_dict, indent=2, ensure_ascii=False) + "\n"
+
+        atomic_write_text(target_path=target_file, content=serialized_json)
+
+        self.sync_index()
+        rel_path = str(target_file.relative_to(self._config.root_path))
+
+        return doc, rel_path
+
+    def get_canvas_content(self, identifier: str) -> str | None:
+        """Retrieves raw JSON content of a canvas file by ID or path."""
+        self.sync_index()
+        cleaned = identifier.strip()
+        cleaned_no_ext = cleaned.removesuffix(".canvas")
+
+        for p, info in self._canvas_cache.items():
+            if (
+                info["id"] == cleaned
+                or info["id"] == cleaned_no_ext
+                or info["relative_path"] == cleaned
+                or Path(info["relative_path"]).name == cleaned
+            ) and p.is_file():
+                return p.read_text(encoding="utf-8")
+
+        return None
+
+    def generate_manifest(self) -> dict[str, Any]:
+        """Produces a complete structural metadata snapshot of the vault."""
+        self.sync_index(force=True)
+
+        all_notes = self.load_all_notes(folder=NoteFolder.ALL)
+        notes_metadata = [
+            {
+                "id": note.id,
+                "title": note.frontmatter.title,
+                "folder": note.folder,
+                "relative_path": note.relative_path,
+                "language": note.frontmatter.language,
+                "tags": note.frontmatter.tags,
+                "alias": note.frontmatter.alias,
+                "date": note.frontmatter.date,
+                "wikilinks": note.wikilinks,
+                "wikilinks_count": len(note.wikilinks),
+                "char_count": note.char_count,
+                "is_valid_zettelkasten": note.is_valid_zettelkasten,
+            }
+            for note in all_notes
+        ]
+
+        canvases_metadata = [
+            {
+                "id": c["id"],
+                "title": c["title"],
+                "relative_path": c["relative_path"],
+            }
+            for c in self._canvas_cache.values()
+        ]
+
+        return {
+            "generated_at": datetime.now().astimezone().isoformat(),
+            "vault_root": str(self._config.root_path.resolve()),
+            "stats": self.get_vault_stats().model_dump(),
+            "notes": notes_metadata,
+            "canvases": canvases_metadata,
+        }
+
+    def list_all_tags(self) -> list[TagCount]:
+        """Collects all unique tags across the vault with occurrence counts in O(1)."""
+        self.sync_index()
+        return [
+            TagCount(tag=tag, count=count)
+            for tag, count in self._tag_counter.most_common()
+        ]
+
+    def get_vault_stats(self) -> VaultStats:
+        """Calculates global metrics and connectivity statistics in O(N)."""
+        self.sync_index()
+        all_notes = [doc for _, doc in self._cache.values()]
+
+        inbox_count = sum(1 for n in all_notes if n.folder == FOLDER_INBOX)
+        notes_count = sum(1 for n in all_notes if n.folder == FOLDER_NOTES)
+        maps_count = sum(1 for n in all_notes if n.folder == FOLDER_MAPS) + len(self._canvas_cache)
+
+        total_chars = sum(note.char_count for note in all_notes)
+        avg_chars = (total_chars / len(all_notes)) if all_notes else 0.0
+
+        return VaultStats(
+            total_notes=len(all_notes),
+            inbox_count=inbox_count,
+            notes_count=notes_count,
+            maps_count=maps_count,
+            tags_count=len(self._tag_counter),
+            unique_tags=self.list_all_tags(),
+            languages=dict(self._language_counter),
+            orphan_count=len(self._orphan_ids),
+            avg_char_count=round(avg_chars, 2),
+        )
+
+    def get_stats(self) -> VaultStats:
+        """Alias for get_vault_stats."""
+        return self.get_vault_stats()
+
+    # [Private Indexing & Resolution Subroutines]
 
     def _rebuild_indices(self) -> None:
         """Rebuilds lookup maps, backlinks, and aggregate metrics in O(N) time."""
@@ -292,7 +676,6 @@ class SlipboxVault:
         for note in all_notes:
             for link in note.wikilinks:
                 cleaned_link = link.strip().removesuffix(".md")
-                # Direct target indexing for raw links
                 self._incoming_links.setdefault(link, set()).add(note.id)
                 self._incoming_links.setdefault(cleaned_link, set()).add(note.id)
                 self._incoming_links.setdefault(cleaned_link.lower(), set()).add(note.id)
@@ -314,399 +697,6 @@ class SlipboxVault:
                 self._orphan_ids.add(note.id)
 
         self._indices_built = True
-
-    # [Public Query Methods]
-
-    def load_all_notes(
-        self,
-        folder: NoteFolder | str = NoteFolder.ALL,
-    ) -> list[NoteDocument]:
-        """Returns all cached notes matching the folder filter, syncing if needed."""
-        self.sync_index()
-        folder_str = (
-            folder.value if isinstance(folder, NoteFolder) else str(folder).lower()
-        )
-
-        if folder_str == NoteFolder.ALL.value or folder_str == "all":
-            return [doc for _, doc in self._cache.values()]
-
-        return [doc for _, doc in self._cache.values() if doc.folder == folder_str]
-
-    def get_note(self, identifier: str) -> NoteDocument | None:
-        """Finds a note by timestamp ID, relative path, filename, title, or alias in O(1)."""
-        cleaned = identifier.strip()
-        cleaned_no_ext = cleaned.removesuffix(".md")
-
-        # Fast dictionary lookup
-        if cleaned in self._path_map:
-            return self._path_map[cleaned]
-        if cleaned_no_ext in self._id_map:
-            return self._id_map[cleaned_no_ext]
-        if cleaned_no_ext in self._path_map:
-            return self._path_map[cleaned_no_ext]
-        if cleaned.lower() in self._path_map:
-            return self._path_map[cleaned.lower()]
-        if cleaned_no_ext.lower() in self._path_map:
-            return self._path_map[cleaned_no_ext.lower()]
-
-        # Direct path check on disk
-        direct_path = self._config.root_path / identifier
-        if direct_path.is_file():
-            self.sync_index()
-            try:
-                rel_str = str(direct_path.relative_to(self._config.root_path))
-                if rel_str in self._path_map:
-                    return self._path_map[rel_str]
-            except ValueError:
-                pass
-
-        # Targeted search for */<id>.*.md without scanning full vault if not found
-        if is_valid_timestamp_id(cleaned_no_ext):
-            for target_dir in (self._config.notes_path, self._config.inbox_path, self._config.maps_path):
-                if target_dir.exists():
-                    matches = list(target_dir.glob(f"{cleaned_no_ext}*.md"))
-                    if matches:
-                        self.sync_index()
-                        return self._id_map.get(cleaned_no_ext)
-
-        # Full sync fallback
-        self.sync_index()
-        return (
-            self._path_map.get(cleaned)
-            or self._id_map.get(cleaned_no_ext)
-            or self._path_map.get(cleaned_no_ext)
-            or self._path_map.get(cleaned.lower())
-            or self._path_map.get(cleaned_no_ext.lower())
-        )
-
-    # [Public Mutation Methods]
-
-    def create_note(self, payload: CreateNoteInput) -> tuple[NoteDocument, str]:
-        """Creates a new note strictly targeting inbox/ with auto-generated ID and slug."""
-        dest_folder = FOLDER_INBOX
-        target_dir = self._config.inbox_path
-        target_dir.mkdir(parents=True, exist_ok=True)
-
-        note_id, date_str = generate_timestamp_and_date()
-        note_slug = generate_slug(text=payload.title)
-        filename = build_filename(timestamp_id=note_id, slug=note_slug)
-        target_file = target_dir / filename
-
-        while target_file.exists():
-            note_id, date_str = generate_timestamp_and_date()
-            filename = build_filename(timestamp_id=note_id, slug=note_slug)
-            target_file = target_dir / filename
-
-        frontmatter = NoteFrontmatter(
-            id=note_id,
-            title=payload.title.strip(),
-            date=date_str,
-            language=payload.language or DEFAULT_LANGUAGE,
-            tags=payload.tags or [],
-            alias=payload.alias or [],
-        )
-
-        serialized_content = serialize_note(
-            frontmatter=frontmatter,
-            title=payload.title.strip(),
-            subtitle=payload.subtitle.strip() if payload.subtitle else None,
-            body=payload.body,
-            link_block=payload.link_block,
-            glossary_block=payload.glossary_block,
-        )
-
-        target_file.write_text(serialized_content, encoding="utf-8")
-
-        # Sync cache to update indices immediately
-        self.sync_index()
-
-        rel_path = str(target_file.relative_to(self._config.root_path))
-        doc = self.get_note(identifier=rel_path)
-        if doc is None:
-            doc = parse_note_content(
-                content=serialized_content,
-                file_path=target_file,
-                folder=dest_folder,
-            )
-
-        return doc, rel_path
-
-    def link_notes(self, payload: LinkNotesInput) -> NoteDocument:
-        """Links a source note to a target note or concept placeholder."""
-        if payload.block_type not in ("link-block", "glossary-block"):
-            raise ValueError(
-                f"Invalid block_type '{payload.block_type}'. Must be 'link-block' or 'glossary-block'."
-            )
-
-        source_doc = self.get_note(identifier=payload.source_id_or_path)
-        if source_doc is None:
-            raise FileNotFoundError(
-                f"Source note '{payload.source_id_or_path}' not found.",
-            )
-
-        target_doc = self.get_note(identifier=payload.target_slug_or_id)
-        if target_doc is not None:
-            target_ref = f"{target_doc.id}.{target_doc.slug}"
-        else:
-            # Concept placeholder
-            target_ref = payload.target_slug_or_id.strip()
-            if target_ref.startswith("[[") and target_ref.endswith("]]"):
-                target_ref = target_ref[2:-2].strip()
-
-        desc = payload.description.strip()
-        link_line = f"- [[{target_ref}]]: {desc}" if desc else f"- [[{target_ref}]]"
-
-        source_path = Path(source_doc.absolute_path)
-        content = source_path.read_text(encoding="utf-8")
-        updated_content = _insert_link_into_content(
-            content=content,
-            block_type=payload.block_type,
-            new_line=link_line,
-        )
-        source_path.write_text(updated_content, encoding="utf-8")
-
-        if payload.bidirectional and target_doc is not None:
-            source_ref = f"{source_doc.id}.{source_doc.slug}"
-            rev_line = f"- [[{source_ref}]]: {desc}" if desc else f"- [[{source_ref}]]"
-            target_path = Path(target_doc.absolute_path)
-            target_content = target_path.read_text(encoding="utf-8")
-            updated_target = _insert_link_into_content(
-                content=target_content,
-                block_type=payload.block_type,
-                new_line=rev_line,
-            )
-            target_path.write_text(updated_target, encoding="utf-8")
-
-        self.sync_index()
-        updated_source = self.get_note(identifier=source_doc.id)
-        return updated_source or source_doc
-
-    def unlink_notes(self, payload: UnlinkNotesInput) -> NoteDocument:
-        """Removes a link to a target note or concept placeholder."""
-        if payload.block_type not in ("link-block", "glossary-block"):
-            raise ValueError(
-                f"Invalid block_type '{payload.block_type}'. Must be 'link-block' or 'glossary-block'."
-            )
-
-        source_doc = self.get_note(identifier=payload.source_id_or_path)
-        if source_doc is None:
-            raise FileNotFoundError(
-                f"Source note '{payload.source_id_or_path}' not found.",
-            )
-
-        target_doc = self.get_note(identifier=payload.target_slug_or_id)
-        clean_target = payload.target_slug_or_id.strip()
-        if clean_target.startswith("[[") and clean_target.endswith("]]"):
-            clean_target = clean_target[2:-2].strip()
-
-        target_patterns = [clean_target]
-        if target_doc is not None:
-            target_patterns.extend([
-                target_doc.id,
-                target_doc.slug,
-                f"{target_doc.id}.{target_doc.slug}",
-                target_doc.frontmatter.title,
-            ])
-
-        source_path = Path(source_doc.absolute_path)
-        content = source_path.read_text(encoding="utf-8")
-        updated_content = _remove_link_from_content(
-            content=content,
-            block_type=payload.block_type,
-            target_patterns=target_patterns,
-        )
-        source_path.write_text(updated_content, encoding="utf-8")
-
-        if payload.bidirectional and target_doc is not None:
-            source_patterns = [
-                source_doc.id,
-                source_doc.slug,
-                f"{source_doc.id}.{source_doc.slug}",
-                source_doc.frontmatter.title,
-            ]
-            target_path = Path(target_doc.absolute_path)
-            target_content = target_path.read_text(encoding="utf-8")
-            updated_target = _remove_link_from_content(
-                content=target_content,
-                block_type=payload.block_type,
-                target_patterns=source_patterns,
-            )
-            target_path.write_text(updated_target, encoding="utf-8")
-
-        self.sync_index()
-        updated_source = self.get_note(identifier=source_doc.id)
-        return updated_source or source_doc
-
-    def promote_note(
-        self,
-        note_id_or_path: str,
-        overwrite: bool = False,
-    ) -> NoteDocument:
-        """Moves a note from inbox to notes directory with permanent validation."""
-        doc = self.get_note(identifier=note_id_or_path)
-        if doc is None:
-            raise FileNotFoundError(f"Note '{note_id_or_path}' not found.")
-
-        src_path = Path(doc.absolute_path)
-        dest_dir = self._config.notes_path
-        dest_dir.mkdir(parents=True, exist_ok=True)
-
-        note_slug = doc.slug or generate_slug(text=doc.frontmatter.title)
-        standardized_name = build_filename(
-            timestamp_id=doc.frontmatter.id,
-            slug=note_slug,
-        )
-        dest_path = dest_dir / standardized_name
-
-        if dest_path.exists() and not overwrite and dest_path != src_path:
-            raise FileExistsError(
-                f"Destination '{dest_path.name}' already exists in notes/.",
-            )
-
-        content = src_path.read_text(encoding="utf-8")
-        dest_path.write_text(content, encoding="utf-8")
-
-        if src_path != dest_path and src_path.exists():
-            src_path.unlink()
-
-        self.sync_index()
-
-        promoted_doc = self.get_note(identifier=str(dest_path.relative_to(self._config.root_path)))
-        if promoted_doc is None:
-            promoted_doc = parse_note_content(
-                content=content,
-                file_path=dest_path,
-                folder=FOLDER_NOTES,
-            )
-        promoted_doc.validation_errors = validate_permanent_note_integrity(
-            doc=promoted_doc,
-        )
-
-        return promoted_doc
-
-    def create_canvas(self, payload: CreateCanvasInput) -> tuple[CanvasDocument, str]:
-        """Creates a new Obsidian JSON Canvas 1.0 file in maps/."""
-        maps_dir = self._config.maps_path
-        maps_dir.mkdir(parents=True, exist_ok=True)
-
-        canvas_id, _ = generate_timestamp_and_date()
-        canvas_slug = generate_slug(text=payload.title)
-        filename = f"{canvas_id}.{canvas_slug}.canvas"
-        target_file = maps_dir / filename
-
-        while target_file.exists():
-            canvas_id, _ = generate_timestamp_and_date()
-            filename = f"{canvas_id}.{canvas_slug}.canvas"
-            target_file = maps_dir / filename
-
-        nodes = [CanvasNode(**n) for n in payload.nodes]
-        edges = [CanvasEdge(**e) for e in (payload.edges or [])]
-        doc = CanvasDocument(nodes=nodes, edges=edges)
-
-        canvas_dict = doc.model_dump(exclude_none=True)
-        target_file.write_text(
-            json.dumps(canvas_dict, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-
-        self.sync_index()
-        rel_path = str(target_file.relative_to(self._config.root_path))
-        return doc, rel_path
-
-    def get_canvas_content(self, identifier: str) -> str | None:
-        """Retrieves raw JSON content of a canvas file by ID or path."""
-        self.sync_index()
-        cleaned = identifier.strip()
-        cleaned_no_ext = cleaned.removesuffix(".canvas")
-
-        for p, info in self._canvas_cache.items():
-            if (
-                info["id"] == cleaned
-                or info["id"] == cleaned_no_ext
-                or info["relative_path"] == cleaned
-                or Path(info["relative_path"]).name == cleaned
-            ) and p.is_file():
-                return p.read_text(encoding="utf-8")
-        return None
-
-    def generate_manifest(self) -> dict[str, Any]:
-        """Generates a complete metadata-only manifest snapshot of the vault."""
-        self.sync_index()
-        all_notes = self.load_all_notes(folder=NoteFolder.ALL)
-        notes_metadata = [
-            {
-                "id": note.id,
-                "title": note.frontmatter.title,
-                "folder": note.folder,
-                "relative_path": note.relative_path,
-                "language": note.frontmatter.language,
-                "tags": note.frontmatter.tags,
-                "alias": note.frontmatter.alias,
-                "date": note.frontmatter.date,
-                "wikilinks": note.wikilinks,
-                "wikilinks_count": len(note.wikilinks),
-                "char_count": note.char_count,
-                "is_valid_zettelkasten": note.is_valid_zettelkasten,
-            }
-            for note in all_notes
-        ]
-
-        canvases_metadata = [
-            {
-                "id": c["id"],
-                "title": c["title"],
-                "relative_path": c["relative_path"],
-            }
-            for c in self._canvas_cache.values()
-        ]
-
-        return {
-            "generated_at": datetime.now().astimezone().isoformat(),
-            "vault_root": str(self._config.root_path.resolve()),
-            "stats": self.get_vault_stats().model_dump(),
-            "notes": notes_metadata,
-            "canvases": canvases_metadata,
-        }
-
-    # [Public Statistics & Taxonomy Methods]
-
-    def list_all_tags(self) -> list[TagCount]:
-        """Collects all unique tags across the vault with occurrence counts in O(1)."""
-        self.sync_index()
-        return [
-            TagCount(tag=tag, count=count)
-            for tag, count in self._tag_counter.most_common()
-        ]
-
-    def get_vault_stats(self) -> VaultStats:
-        """Calculates global metrics and connectivity statistics in O(N)."""
-        self.sync_index()
-        all_notes = [doc for _, doc in self._cache.values()]
-
-        inbox_count = sum(1 for n in all_notes if n.folder == FOLDER_INBOX)
-        notes_count = sum(1 for n in all_notes if n.folder == FOLDER_NOTES)
-        maps_count = sum(1 for n in all_notes if n.folder == FOLDER_MAPS) + len(self._canvas_cache)
-
-        total_chars = sum(note.char_count for note in all_notes)
-        avg_chars = (total_chars / len(all_notes)) if all_notes else 0.0
-
-        return VaultStats(
-            total_notes=len(all_notes),
-            inbox_count=inbox_count,
-            notes_count=notes_count,
-            maps_count=maps_count,
-            tags_count=len(self._tag_counter),
-            unique_tags=self.list_all_tags(),
-            languages=dict(self._language_counter),
-            orphan_count=len(self._orphan_ids),
-            avg_char_count=round(avg_chars, 2),
-        )
-
-    def get_stats(self) -> VaultStats:
-        """Alias for get_vault_stats."""
-        return self.get_vault_stats()
-
-    # [Private Helper Subroutines]
 
     def _resolve_target_directories(
         self,

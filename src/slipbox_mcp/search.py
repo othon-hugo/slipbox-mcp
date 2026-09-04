@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Final
 
+from slipbox_mcp.exceptions import InvalidQueryError
 from slipbox_mcp.models import (
     NoteDocument,
     NoteSearchResult,
@@ -32,6 +33,9 @@ class SlipboxSearchEngine:
     """Executes granular filter and full-text queries across the Slipbox note graph."""
 
     def __init__(self, vault: SlipboxVault) -> None:
+        if vault is None:
+            raise TypeError("SlipboxSearchEngine: 'vault' dependency cannot be None.")
+
         self._vault: SlipboxVault = vault
 
     # [Public Search API]
@@ -248,9 +252,12 @@ class SlipboxSearchEngine:
         if is_regex:
             try:
                 return re.compile(query, re.IGNORECASE | re.MULTILINE)
-            except re.error:
-                # Fallback to literal search if regex is malformed
-                pass
+            except re.error as exc:
+                raise InvalidQueryError(
+                    query=query,
+                    reason=str(exc),
+                    hint="Verify regular expression syntax or set is_regex=False to match literally.",
+                ) from exc
 
         escaped = re.escape(query)
         return re.compile(escaped, re.IGNORECASE | re.MULTILINE)

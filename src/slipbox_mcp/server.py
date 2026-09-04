@@ -8,6 +8,14 @@ from typing import Any, Final
 from mcp.server.mcpserver import MCPServer
 
 from slipbox_mcp.config import SlipboxConfig
+from slipbox_mcp.exceptions import (
+    DuplicateNoteError,
+    InvalidBlockTypeError,
+    InvalidQueryError,
+    NoteNotFoundError,
+    PathTraversalError,
+    SlipboxError,
+)
 from slipbox_mcp.models import (
     CreateCanvasInput,
     CreateNoteInput,
@@ -122,8 +130,11 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             offset=offset,
         )
 
-        results = search_engine.search(filter_params=filter_params)
-        return results.model_dump()
+        try:
+            results = search_engine.search(filter_params=filter_params)
+            return results.model_dump()
+        except (InvalidQueryError, ValueError) as exc:
+            return {"error": str(exc)}
 
     @mcp.tool()
     def get_note(identifier: str) -> dict[str, Any]:
@@ -132,11 +143,14 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
         Args:
             identifier: Timestamp ID (AAAAMMDDHHMMSS), filename, or relative path (e.g. 'inbox/note.md').
         """
-        doc = vault.get_note(identifier=identifier)
-        if doc is None:
-            return {"error": f"Note '{identifier}' not found in Slipbox."}
+        try:
+            doc = vault.get_note(identifier=identifier)
+            if doc is None:
+                return {"error": f"Note '{identifier}' not found in Slipbox."}
 
-        return doc.model_dump()
+            return doc.model_dump()
+        except (PathTraversalError, ValueError) as exc:
+            return {"error": str(exc)}
 
     @mcp.tool()
     def create_note(
@@ -249,19 +263,29 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
 
     @mcp.tool()
     def promote_note(
-        note_id_or_path: str,
+        note_id_or_path: str = "",
         overwrite: bool = False,
+        identifier: str | None = None,
+        force: bool = False,
     ) -> dict[str, Any]:
         """Promote a note from inbox/ to notes/ with permanent note integrity validation.
 
         Args:
             note_id_or_path: Timestamp ID, filename, or relative path in inbox/.
             overwrite: If True, allows overwriting in notes/.
+            identifier: Optional alias for note_id_or_path.
+            force: Optional alias for overwrite.
         """
+        target_id = (note_id_or_path or identifier or "").strip()
+        if not target_id:
+            return {"success": False, "error": "promote_note requires 'note_id_or_path'."}
+
+        allow_overwrite = overwrite or force
+
         try:
             doc = vault.promote_note(
-                note_id_or_path=note_id_or_path,
-                overwrite=overwrite,
+                note_id_or_path=target_id,
+                overwrite=allow_overwrite,
             )
             return {
                 "success": True,
@@ -269,7 +293,7 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
                 "validation_errors": doc.validation_errors,
                 "note": doc.model_dump(),
             }
-        except (ValueError, FileExistsError, FileNotFoundError, OSError) as exc:
+        except (SlipboxError, ValueError, FileExistsError, FileNotFoundError, OSError) as exc:
             return {"success": False, "error": str(exc)}
 
     @mcp.tool()

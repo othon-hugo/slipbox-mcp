@@ -4,6 +4,7 @@ Enforces frontmatter schema, timestamp ID formats, slug conventions, and note st
 """
 
 import re
+import threading
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -23,40 +24,63 @@ SLUG_REPEATED_HYPHENS_PATTERN: Final[re.Pattern[str]] = re.compile(r"-+")
 
 MIN_PERMANENT_NOTE_CHAR_COUNT: Final[int] = 200
 
-_last_generated_id: str = ""
+
+# [Domain Generator Class]
+
+
+class TimestampGenerator:
+    """Thread-safe monotonic timestamp and ID generator."""
+
+    def __init__(self) -> None:
+        self._lock: threading.Lock = threading.Lock()
+        self._last_id: str = ""
+
+    def generate(self, now: datetime | None = None) -> tuple[str, str]:
+        """Generates unique 14-digit ID and human-readable date.
+
+        Guarantees strict monotonic progression under concurrent access.
+        """
+        current = now or datetime.now().astimezone()
+        candidate = current.strftime(DATE_FORMAT_ID)
+
+        with self._lock:
+            if now is None and candidate <= self._last_id:
+                try:
+                    last_dt = datetime.strptime(self._last_id, DATE_FORMAT_ID).replace(
+                        tzinfo=current.tzinfo,
+                    )
+                    current = last_dt + timedelta(seconds=1)
+                    candidate = current.strftime(DATE_FORMAT_ID)
+                except ValueError:
+                    pass
+
+            if now is None:
+                self._last_id = candidate
+
+        return candidate, current.strftime(DATE_FORMAT_READABLE)
+
+
+_default_generator: Final[TimestampGenerator] = TimestampGenerator()
 
 
 # [Public Normalization & Generation API]
 
 
-def generate_timestamp_and_date(now: datetime | None = None) -> tuple[str, str]:
-    """Generates a synchronized unique timestamp ID and human-readable date.
-
-    Guarantees monotonic advancement if multiple IDs are generated within the same second.
-    """
-    global _last_generated_id
-    current = now or datetime.now().astimezone()
-    candidate = current.strftime(DATE_FORMAT_ID)
-
-    if now is None and candidate <= _last_generated_id:
-        try:
-            last_dt = datetime.strptime(_last_generated_id, DATE_FORMAT_ID).replace(
-                tzinfo=current.tzinfo,
-            )
-            current = last_dt + timedelta(seconds=1)
-            candidate = current.strftime(DATE_FORMAT_ID)
-        except ValueError:
-            pass
-
-    if now is None:
-        _last_generated_id = candidate
-
-    return candidate, current.strftime(DATE_FORMAT_READABLE)
+def generate_timestamp_and_date(
+    now: datetime | None = None,
+    generator: TimestampGenerator | None = None,
+) -> tuple[str, str]:
+    """Generates a synchronized unique timestamp ID and human-readable date."""
+    gen = generator or _default_generator
+    return gen.generate(now=now)
 
 
-def generate_timestamp_id(now: datetime | None = None) -> str:
+def generate_timestamp_id(
+    now: datetime | None = None,
+    generator: TimestampGenerator | None = None,
+) -> str:
     """Generates a unique 14-digit timestamp ID in AAAAMMDDHHMMSS 24-hour format."""
-    id_str, _ = generate_timestamp_and_date(now=now)
+    id_str, _ = generate_timestamp_and_date(now=now, generator=generator)
     return id_str
 
 
@@ -144,6 +168,7 @@ __all__: Final[list[str]] = [
     "SLUG_REPEATED_HYPHENS_PATTERN",
     "TIMESTAMP_ID_LENGTH",
     "TIMESTAMP_ID_PATTERN",
+    "TimestampGenerator",
     "build_filename",
     "generate_formatted_date",
     "generate_slug",
