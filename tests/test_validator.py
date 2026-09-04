@@ -85,7 +85,7 @@ def test_validate_frontmatter_detects_missing_required_fields() -> None:
         id="invalid-id",
         title="",
         date="",
-        lang="",
+        language="",
         tags=[],
         alias=[],
     )
@@ -106,7 +106,7 @@ def test_validate_permanent_note_integrity_flags_missing_elements() -> None:
         id="20260530121138",
         title="Nota Curta",
         date="2026-05-30 12:11:38",
-        lang="pt",
+        language="pt",
         tags=[],
         alias=[],
     )

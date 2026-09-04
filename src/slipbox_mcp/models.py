@@ -53,7 +53,7 @@ class NoteFrontmatter(BaseModel):
         ...,
         description="Formatted creation timestamp (AAAA-MM-DD HH:MM:SS).",
     )
-    lang: str = Field(
+    language: str = Field(
         default="pt",
         description="Language code of the note (e.g. 'pt', 'en').",
     )
@@ -124,7 +124,7 @@ class SearchFilter(BaseModel):
         default=NoteFolder.ALL,
         description="Folder to restrict search to.",
     )
-    lang: str | None = Field(
+    language: str | None = Field(
         default=None,
         description="Filter by language code (e.g. 'pt', 'en').",
     )
@@ -180,7 +180,7 @@ class NoteSearchResult(BaseModel):
     title: str
     folder: str
     relative_path: str
-    lang: str
+    language: str
     tags: list[str]
     snippets: list[SearchMatchSnippet] = Field(default_factory=list)
     char_count: int
@@ -211,7 +211,7 @@ class CreateNoteInput(BaseModel):
         default="",
         description="Main explanatory prose of the note.",
     )
-    lang: str = Field(
+    language: str = Field(
         default="pt",
         description="Language code ('pt', 'en', etc.).",
     )
@@ -334,7 +334,7 @@ class CreateCanvasInput(BaseModel):
         default=None,
         description="Optional list of edge dictionaries conforming to JSON Canvas 1.0.",
     )
-    lang: str = Field(
+    language: str = Field(
         default="pt",
         description="Language code for the canvas.",
     )

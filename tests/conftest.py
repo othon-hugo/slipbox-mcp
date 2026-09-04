@@ -35,7 +35,7 @@ def temp_vault_dir(tmp_path: Path) -> Path:
         id="20260530121554",
         title="Estado",
         date="2026-05-30 12:15:54",
-        lang="pt",
+        language="pt",
         tags=["direito-administrativo", "teoria-geral"],
         alias=["State"],
     )
@@ -54,7 +54,7 @@ def temp_vault_dir(tmp_path: Path) -> Path:
         id="20260530121138",
         title="Aparato Estatal",
         date="2026-05-30 12:11:38",
-        lang="pt",
+        language="pt",
         tags=["direito-administrativo", "organizacao"],
         alias=[],
     )
@@ -80,7 +80,7 @@ def temp_vault_dir(tmp_path: Path) -> Path:
         id="20260526143012",
         title="Distributed Locking",
         date="2026-05-26 14:30:12",
-        lang="en",
+        language="en",
         tags=["distributed-systems", "concurrency"],
         alias=["DLM"],
     )
@@ -103,7 +103,7 @@ def temp_vault_dir(tmp_path: Path) -> Path:
         id="20260601090000",
         title="Nota Isolada",
         date="2026-06-01 09:00:00",
-        lang="pt",
+        language="pt",
         tags=["rascunho"],
         alias=[],
     )

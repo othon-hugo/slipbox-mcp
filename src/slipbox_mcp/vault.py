@@ -281,8 +281,8 @@ class SlipboxVault:
                     self._target_to_note_id[alias] = note.id
                     self._target_to_note_id[alias.lower()] = note.id
 
-            if note.frontmatter.lang:
-                self._language_counter[note.frontmatter.lang] += 1
+            if note.frontmatter.language:
+                self._language_counter[note.frontmatter.language] += 1
 
             for tag in note.frontmatter.tags:
                 if tag:
@@ -401,7 +401,7 @@ class SlipboxVault:
             id=note_id,
             title=payload.title.strip(),
             date=date_str,
-            lang=payload.lang or DEFAULT_LANGUAGE,
+            language=payload.language or DEFAULT_LANGUAGE,
             tags=payload.tags or [],
             alias=payload.alias or [],
         )
@@ -433,6 +433,11 @@ class SlipboxVault:
 
     def link_notes(self, payload: LinkNotesInput) -> NoteDocument:
         """Links a source note to a target note or concept placeholder."""
+        if payload.block_type not in ("link-block", "glossary-block"):
+            raise ValueError(
+                f"Invalid block_type '{payload.block_type}'. Must be 'link-block' or 'glossary-block'."
+            )
+
         source_doc = self.get_note(identifier=payload.source_id_or_path)
         if source_doc is None:
             raise FileNotFoundError(
@@ -478,6 +483,11 @@ class SlipboxVault:
 
     def unlink_notes(self, payload: UnlinkNotesInput) -> NoteDocument:
         """Removes a link to a target note or concept placeholder."""
+        if payload.block_type not in ("link-block", "glossary-block"):
+            raise ValueError(
+                f"Invalid block_type '{payload.block_type}'. Must be 'link-block' or 'glossary-block'."
+            )
+
         source_doc = self.get_note(identifier=payload.source_id_or_path)
         if source_doc is None:
             raise FileNotFoundError(
@@ -629,7 +639,7 @@ class SlipboxVault:
                 "title": note.frontmatter.title,
                 "folder": note.folder,
                 "relative_path": note.relative_path,
-                "lang": note.frontmatter.lang,
+                "language": note.frontmatter.language,
                 "tags": note.frontmatter.tags,
                 "alias": note.frontmatter.alias,
                 "date": note.frontmatter.date,

@@ -120,7 +120,7 @@ def serialize_note(
         "id": frontmatter.id,
         "title": frontmatter.title,
         "date": frontmatter.date,
-        "lang": frontmatter.lang,
+        "language": frontmatter.language,
     }
 
     if frontmatter.alias:
@@ -217,7 +217,7 @@ def _build_frontmatter_model(
     note_id = str(data.get("id", "")).strip() or fallback_id
     title = str(data.get("title", "")).strip() or fallback_title
     date_str = str(data.get("date", "")).strip()
-    lang = str(data.get("lang", "pt")).strip() or "pt"
+    language = str(data.get("language", "pt")).strip() or "pt"
 
     raw_tags = data.get("tags")
     tags: list[str] = []
@@ -237,7 +237,7 @@ def _build_frontmatter_model(
         id=note_id,
         title=title,
         date=date_str,
-        lang=lang,
+        language=language,
         tags=tags,
         alias=alias,
     )

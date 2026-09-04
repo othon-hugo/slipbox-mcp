@@ -106,8 +106,8 @@ def validate_frontmatter(frontmatter: NoteFrontmatter) -> list[str]:
     if not frontmatter.date.strip():
         errors.append("Frontmatter 'date' must not be empty.")
 
-    if not frontmatter.lang.strip():
-        errors.append("Frontmatter 'lang' must not be empty.")
+    if not frontmatter.language.strip():
+        errors.append("Frontmatter 'language' must not be empty.")
 
     return errors
 

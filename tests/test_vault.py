@@ -50,7 +50,7 @@ def test_create_note_writes_standardized_file_and_validates_frontmatter(
         title="Controle de Constitucionalidade",
         subtitle="Mecanismo de Compatibilidade",
         body="Verificacao de compatibilidade de norma com a Constituicao.",
-        lang="pt",
+        language="pt",
         tags=["direito-constitucional", "jurisdicao"],
         alias=["Controle Constitucional"],
         link_block={"20260530121554.estado": "relacao de poder"},
@@ -293,3 +293,40 @@ def test_vault_cache_evicts_deleted_files(vault: SlipboxVault) -> None:
     assert len(notes_after) == 3
     assert vault.get_note("20260601090000") is None
     assert vault.get_stats().total_notes == 3
+
+
+def test_link_and_unlink_notes_reject_all_and_invalid_block_types(
+    vault: SlipboxVault,
+) -> None:
+    # link_notes with block_type="all"
+    with pytest.raises(ValueError, match="Non-idempotent operations must explicitly target 'link-block' or 'glossary-block'"):
+        vault.link_notes(
+            LinkNotesInput(
+                source_id_or_path="20260530121554",
+                target_slug_or_id="target-id",
+                description="desc",
+                block_type="all",
+            )
+        )
+
+    # unlink_notes with block_type="all"
+    with pytest.raises(ValueError, match="Non-idempotent operations must explicitly target 'link-block' or 'glossary-block'"):
+        vault.unlink_notes(
+            UnlinkNotesInput(
+                source_id_or_path="20260530121554",
+                target_slug_or_id="target-id",
+                block_type="all",
+            )
+        )
+
+    # link_notes with invalid block_type="custom"
+    with pytest.raises(ValueError, match="Invalid block_type 'custom'"):
+        vault.link_notes(
+            LinkNotesInput(
+                source_id_or_path="20260530121554",
+                target_slug_or_id="target-id",
+                description="desc",
+                block_type="custom",
+            )
+        )
+

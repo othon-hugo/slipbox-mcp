@@ -73,8 +73,8 @@ def test_search_with_tag_filters_any_and_all_modes(vault: SlipboxVault) -> None:
 def test_search_by_language_filters_strictly(vault: SlipboxVault) -> None:
     # Arrange
     engine = SlipboxSearchEngine(vault=vault)
-    filter_en = SearchFilter(lang="en")
-    filter_pt = SearchFilter(lang="pt")
+    filter_en = SearchFilter(language="en")
+    filter_pt = SearchFilter(language="pt")
 
     # Act
     results_en = engine.search(filter_params=filter_en)

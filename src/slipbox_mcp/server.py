@@ -41,13 +41,13 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
     def search_notes(
         query: str | None = None,
         is_regex: bool = False,
-        folder: str = "all",
-        lang: str | None = None,
+        folder: NoteFolder = NoteFolder.ALL,
+        language: str | None = None,
         tags: list[str] | None = None,
-        tag_match_mode: str = "any",
+        tag_match_mode: TagMatchMode = TagMatchMode.ANY,
         date_from: str | None = None,
         date_to: str | None = None,
-        block_target: str = "all",
+        block_target: SearchBlockTarget = SearchBlockTarget.ALL,
         links_to: str | None = None,
         links_from: str | None = None,
         orphans_only: bool = False,
@@ -59,8 +59,8 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
         Args:
             query: Text string or regex pattern to look for.
             is_regex: If True, treats query as a regular expression.
-            folder: Target folder ('inbox', 'notes', 'maps', 'all').
-            lang: Filter by language code (e.g. 'pt', 'en').
+            folder: Target folder: 'inbox', 'notes', 'maps', or 'all'.
+            language: Filter by language code (e.g. 'pt', 'en').
             tags: List of tags to filter by.
             tag_match_mode: Match 'any' tag (OR) or 'all' tags (AND).
             date_from: Filter notes created on or after date.
@@ -72,25 +72,44 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             limit: Maximum number of results to return.
             offset: Pagination offset.
         """
-        folder_enum = (
-            NoteFolder(folder.lower().strip())
-            if folder in NoteFolder.__members__.values()
-            else NoteFolder.ALL
-        )
-        tag_mode_enum = (
-            TagMatchMode.ALL if tag_match_mode.lower() == "all" else TagMatchMode.ANY
-        )
-        block_enum = (
-            SearchBlockTarget(block_target.lower().strip())
-            if block_target in SearchBlockTarget.__members__.values()
-            else SearchBlockTarget.ALL
-        )
+        if isinstance(folder, str):
+            clean_f = folder.lower().strip()
+            valid_folders = {f.value for f in NoteFolder}
+            if clean_f not in valid_folders:
+                return {
+                    "error": f"Invalid folder '{folder}'. Allowed folders are: {sorted(list(valid_folders))}."
+                }
+            folder_enum = NoteFolder(clean_f)
+        else:
+            folder_enum = folder
+
+        if isinstance(block_target, str):
+            clean_b = block_target.lower().strip()
+            valid_blocks = {b.value for b in SearchBlockTarget}
+            if clean_b not in valid_blocks:
+                return {
+                    "error": f"Invalid block_target '{block_target}'. Allowed block targets are: {sorted(list(valid_blocks))}."
+                }
+            block_enum = SearchBlockTarget(clean_b)
+        else:
+            block_enum = block_target
+
+        if isinstance(tag_match_mode, str):
+            clean_t = tag_match_mode.lower().strip()
+            valid_modes = {m.value for m in TagMatchMode}
+            if clean_t not in valid_modes:
+                return {
+                    "error": f"Invalid tag_match_mode '{tag_match_mode}'. Allowed modes are: {sorted(list(valid_modes))}."
+                }
+            tag_mode_enum = TagMatchMode(clean_t)
+        else:
+            tag_mode_enum = tag_match_mode
 
         filter_params = SearchFilter(
             query=query,
             is_regex=is_regex,
             folder=folder_enum,
-            lang=lang,
+            language=language,
             tags=tags,
             tag_match_mode=tag_mode_enum,
             date_from=date_from,
@@ -124,7 +143,7 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
         title: str,
         subtitle: str | None = None,
         body: str = "",
-        lang: str = "pt",
+        language: str = "pt",
         tags: list[str] | None = None,
         alias: list[str] | None = None,
         link_block: dict[str, str] | None = None,
@@ -136,7 +155,7 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             title: Short title of the note for frontmatter and H1.
             subtitle: Optional subtitle to accompany the H1.
             body: Main content prose of the note.
-            lang: Language code ('pt', 'en', etc.).
+            language: Language code ('pt', 'en', etc.).
             tags: List of taxonomic knowledge tags.
             alias: List of alternative aliases.
             link_block: Dict of connected concepts mapped to descriptions (e.g. {"target": "description"}).
@@ -146,7 +165,7 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             title=title,
             subtitle=subtitle,
             body=body,
-            lang=lang,
+            language=language,
             tags=tags,
             alias=alias,
             link_block=link_block,
@@ -258,7 +277,7 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
         title: str,
         nodes: list[dict[str, Any]],
         edges: list[dict[str, Any]] | None = None,
-        lang: str = "pt",
+        language: str = "pt",
         tags: list[str] | None = None,
     ) -> dict[str, Any]:
         """Create an Obsidian JSON Canvas 1.0 map inside maps/ folder.
@@ -267,14 +286,14 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
             title: Human-readable title of the canvas.
             nodes: List of node dicts conforming to JSON Canvas 1.0 spec (id, type, x, y, width, height, etc.).
             edges: Optional list of edge dicts conforming to JSON Canvas 1.0 spec (id, fromNode, toNode, etc.).
-            lang: Language code.
+            language: Language code.
             tags: Optional tags for the canvas.
         """
         payload = CreateCanvasInput(
             title=title,
             nodes=nodes,
             edges=edges,
-            lang=lang,
+            language=language,
             tags=tags,
         )
         try:

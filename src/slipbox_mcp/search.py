@@ -51,7 +51,7 @@ class SlipboxSearchEngine:
         # 2. Metadata filtering
         filtered_notes = self._filter_by_metadata(
             notes=filtered_notes,
-            lang=filter_params.lang,
+            language=filter_params.language,
             tags=filter_params.tags,
             tag_mode=filter_params.tag_match_mode,
             date_from=filter_params.date_from,
@@ -88,7 +88,7 @@ class SlipboxSearchEngine:
                             title=note.frontmatter.title,
                             folder=note.folder,
                             relative_path=note.relative_path,
-                            lang=note.frontmatter.lang,
+                            language=note.frontmatter.language,
                             tags=note.frontmatter.tags,
                             snippets=snippets,
                             char_count=note.char_count,
@@ -103,7 +103,7 @@ class SlipboxSearchEngine:
                         title=note.frontmatter.title,
                         folder=note.folder,
                         relative_path=note.relative_path,
-                        lang=note.frontmatter.lang,
+                        language=note.frontmatter.language,
                         tags=note.frontmatter.tags,
                         snippets=[],
                         char_count=note.char_count,
@@ -186,7 +186,7 @@ class SlipboxSearchEngine:
     def _filter_by_metadata(
         self,
         notes: list[NoteDocument],
-        lang: str | None,
+        language: str | None,
         tags: list[str] | None,
         tag_mode: TagMatchMode,
         date_from: str | None,
@@ -199,7 +199,7 @@ class SlipboxSearchEngine:
         norm_date_to = self._normalize_date_comparison(value=date_to)
 
         for note in notes:
-            if lang and note.frontmatter.lang.lower() != lang.lower().strip():
+            if language and note.frontmatter.language.lower() != language.lower().strip():
                 continue
 
             if clean_tags:
@@ -227,7 +227,7 @@ class SlipboxSearchEngine:
     def _extract_search_target_text(
         self,
         note: NoteDocument,
-        block_target: SearchBlockTarget,
+        block_target: SearchBlockTarget | None,
     ) -> str:
         if block_target == SearchBlockTarget.BODY_ONLY:
             return note.body

@@ -156,3 +156,105 @@ async def test_list_tags_and_get_vault_stats_tools_execute_successfully(
 
     assert len(stats_result.content) > 0
     assert "total_notes" in stats_result.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_search_notes_input_validation_errors(mcp_server: Any) -> None:
+    # Test invalid folder
+    invalid_folder_res = await mcp_server.call_tool(
+        name="search_notes",
+        arguments={"folder": "non_existent_folder"},
+    )
+    assert len(invalid_folder_res.content) > 0
+    assert "Invalid folder 'non_existent_folder'" in invalid_folder_res.content[0].text
+
+    # Test invalid block_target
+    invalid_block_res = await mcp_server.call_tool(
+        name="search_notes",
+        arguments={"block_target": "invalid_block"},
+    )
+    assert len(invalid_block_res.content) > 0
+    assert "Invalid block_target 'invalid_block'" in invalid_block_res.content[0].text
+
+    # Test invalid tag_match_mode
+    invalid_mode_res = await mcp_server.call_tool(
+        name="search_notes",
+        arguments={"tag_match_mode": "exclusive_or"},
+    )
+    assert len(invalid_mode_res.content) > 0
+    assert "Invalid tag_match_mode 'exclusive_or'" in invalid_mode_res.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_search_notes_language_filter(mcp_server: Any) -> None:
+    # Act: Search specifically for English notes
+    en_result = await mcp_server.call_tool(
+        name="search_notes",
+        arguments={"language": "en"},
+    )
+    # Act: Search specifically for Portuguese notes
+    pt_result = await mcp_server.call_tool(
+        name="search_notes",
+        arguments={"language": "pt"},
+    )
+
+    # Assert
+    assert len(en_result.content) > 0
+    assert "Distributed Locking" in en_result.content[0].text
+    assert "Estado" not in en_result.content[0].text
+
+    assert len(pt_result.content) > 0
+    assert "Estado" in pt_result.content[0].text
+    assert "Distributed Locking" not in pt_result.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_link_and_unlink_reject_all_and_invalid_block_types(
+    mcp_server: Any,
+) -> None:
+    # Attempting to use 'all' in link_notes must fail with descriptive error
+    link_all_res = await mcp_server.call_tool(
+        name="link_notes",
+        arguments={
+            "source_id_or_path": "20260530121138",
+            "target_slug_or_id": "Conceito Novo",
+            "description": "conexao de teste",
+            "block_type": "all",
+        },
+    )
+    assert len(link_all_res.content) > 0
+    assert "success" in link_all_res.content[0].text
+    assert "false" in link_all_res.content[0].text.lower()
+    assert "Invalid block_type 'all'" in link_all_res.content[0].text
+
+    # Attempting to use 'all' in unlink_notes must fail with descriptive error
+    unlink_all_res = await mcp_server.call_tool(
+        name="unlink_notes",
+        arguments={
+            "source_id_or_path": "20260530121138",
+            "target_slug_or_id": "Conceito Novo",
+            "block_type": "all",
+        },
+    )
+    assert len(unlink_all_res.content) > 0
+    assert "success" in unlink_all_res.content[0].text
+    assert "false" in unlink_all_res.content[0].text.lower()
+    assert "Invalid block_type 'all'" in unlink_all_res.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_promote_note_integrity_validation(mcp_server: Any) -> None:
+    # 20260601090000 is the orphan note in inbox/ with minimal content
+    promote_res = await mcp_server.call_tool(
+        name="promote_note",
+        arguments={
+            "identifier": "20260601090000",
+            "force": False,
+        },
+    )
+    assert len(promote_res.content) > 0
+    text = promote_res.content[0].text
+    assert "success" in text
+    assert "false" in text.lower()
+    assert "validation_errors" in text
+

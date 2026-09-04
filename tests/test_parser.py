@@ -20,7 +20,7 @@ def test_parse_note_content_with_complete_frontmatter_and_blocks_returns_populat
 id: 20260530121138
 title: Aparato Estatal
 date: 2026-05-30 12:11:38
-lang: pt
+language: pt
 tags:
   - direito-administrativo
   - organizacao
@@ -52,7 +52,7 @@ O aparato estatal atua sob relacao de subordinacao.
     # Assert
     assert doc.id == "20260530121138"
     assert doc.frontmatter.title == "Aparato Estatal"
-    assert doc.frontmatter.lang == "pt"
+    assert doc.frontmatter.language == "pt"
     assert doc.frontmatter.tags == ["direito-administrativo", "organizacao"]
     assert doc.frontmatter.alias == ["Aparelhamento do Estado"]
     assert doc.h1_title == "Aparato Estatal"
@@ -71,7 +71,7 @@ def test_parse_note_content_without_subtitle_extracts_clean_title() -> None:
 id: 20260530121554
 title: Estado
 date: 2026-05-30 12:15:54
-lang: pt
+language: pt
 tags: []
 ---
 # Estado
@@ -99,7 +99,7 @@ def test_serialize_note_with_list_blocks_formats_correct_markdown() -> None:
         id="20260101120000",
         title="Sistemas Distribuidos",
         date="2026-01-01 12:00:00",
-        lang="pt",
+        language="pt",
         tags=["computacao", "arquitetura"],
         alias=["Distributed Systems"],
     )
@@ -145,7 +145,7 @@ def test_serialize_note_with_dict_blocks_formats_correct_markdown() -> None:
         id="20260101120000",
         title="Sistemas Distribuidos",
         date="2026-01-01 12:00:00",
-        lang="pt",
+        language="pt",
         tags=["computacao"],
         alias=[],
     )
