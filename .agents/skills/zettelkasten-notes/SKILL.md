@@ -269,7 +269,10 @@ As conexões podem incluir:
 - assuntos frequentemente estudados em conjunto;
 - conceitos implícitos ou indiretamente associados ao tema.
 
-Referencie cada item como `[[wikilink]]` e explique em uma frase objetiva a natureza da conexão.
+Referencie cada item como `[[wikilink]]` e explique em uma frase objetiva a natureza da conexão:
+
+- Para notas que já existem no cofre, utilize o identificador canônico `[[YYYYMMDDHHMMSS.slug]]` (ex.: `[[20260530121554.estado]]: conceito central de Estado`).
+- Para conceitos ainda não formalizados em notas, utilize placeholders conceituais `[[Nome do Conceito]]` (ex.: `[[Poder Publico]]: capacidade de comando estatal`).
 
 Não limite a lista aos conceitos explicitamente presentes na resposta. Sempre que relevante, inclua relações indiretas, implícitas, adjacentes ou derivadas.
 
@@ -285,7 +288,7 @@ Exemplo 1 — bom: `[[Devido processo legal]]`: princípio do qual o contraditó
 
 Exemplo 2 — ruim: `[[Criptografia assimétrica]]`: tema conexo.
 
-Exemplo 2 — bom: `[[Criptografia assimétrica]]`: mecanismo que o RSA implementa por meio de um par de chaves pública e privada matematicamente vinculadas. (explicita que é uma relação de implementação/especialização).
+Exemplo 2 — bom: `[[20260530121554.criptografia-assimetrica]]`: mecanismo que o RSA implementa por meio de um par de chaves pública e privada matematicamente vinculadas. (explicita a nota canônica e a especialização).
 
 ### Seção "Glossário" (`glossary-block`)
 
@@ -318,33 +321,40 @@ Exemplo 2 — bom: `[[Buffer overflow]]`: falha em que dados escritos excedem o 
 
 ## Formatos
 
-Todo bloco de código presente neste prompt representa apenas uma especificação de formato.
+Todo bloco de código presente neste documento representa uma especificação de formato.
 
-Ao gerar a resposta:
+### Integração com as Ferramentas MCP (`slipbox-mcp`)
 
-- produza apenas o documento final;
-- não reproduza cercas de código;
-- não reproduza placeholders;
-- substitua todos os marcadores pelo conteúdo efetivo;
-- preserve apenas a estrutura do exemplo.
+Ao criar notas dentro de um cofre Slipbox atendido pelo servidor MCP, delegue a infraestrutura e a geração de identificadores ao MCP:
 
-### Resposta completa
+1. **Criação via `create_note`**:
+   - `title`: Título reduzido do assunto abordado (sem subtítulo).
+   - `subtitle`: Subtítulo com escopo ou contexto.
+   - `body`: Texto corrido do conteúdo principal (sem cercas Markdown, sem blocos `%%`).
+   - `language`: `"pt"`.
+   - `tags`: Lista de tags em kebab-case (ex.: `["direito-constitucional", "processo-legislativo"]`).
+   - `alias`: Lista de sinônimos ou siglas (ex.: `["MEPA", "Maquina de Pilha"]`).
+   - `link_block`: Dicionário mapeando alvo para descrição (ex.: `{"20260530121554.estado": "conceito central", "Poder Publico": "capacidade de comando"}`).
+   - `glossary_block`: Dicionário mapeando termo para definição e associação memorável.
 
-A resposta deve ser produzida como um documento de conhecimento autônomo, adequado para armazenamento permanente em uma base de conhecimento como Obsidian.
+   A ferramenta grava automaticamente a nota em `inbox/`, gera o identificador timestamp monotônico `AAAAMMDDHHMMSS`, formata o frontmatter YAML e delimita os blocos `%% link-block %%` e `%% glossary-block %%` de maneira compatível com o parser.
 
-O conteúdo deve ser suficientemente completo para que possa ser consultado futuramente sem depender da conversa que o originou.
+2. **Promoção via `promote_note`**:
+   - Após revisar o rascunho em `inbox/` e garantir conexões conceituais, promova a nota para `notes/` usando `promote_note(identifier)`.
 
-Formato:
+### Formato Textual Completo (Edição Direta)
+
+Caso o documento seja redigido diretamente como arquivo Markdown, siga rigorosamente a estrutura abaixo:
 
 ```markdown
 ---
 id: [id-sequencial-no-formato-AAAAMMDDHHMMSS]
 title: [Título reduzido do assunto abordado]
 date: [AAAA-MM-DD HH:MM:SS]
-lang: pt
+language: pt
 alias:
   - [alias-sobre-o-assunto-abordado-1]
-  - [alias-sobre-o-assunto-abordado-1]
+  - [alias-sobre-o-assunto-abordado-2]
   - [...]
 tags:
   - [tag-sobre-o-assunto-abordado-1]
@@ -358,8 +368,8 @@ tags:
 
 %% link-block
 
-- [[Tema A]]: [Natureza da conexão em uma frase]
-- [[Tema B]]: [Natureza da conexão em uma frase]
+- [[YYYYMMDDHHMMSS.slug]]: [Natureza da conexão em uma frase]
+- [[Conceito Placeholder]]: [Natureza da conexão em uma frase]
 - [...]
   %%
 
@@ -371,11 +381,14 @@ tags:
   %%
 ```
 
-#### Frontmatter (`id`, `title`, `date`, `lang`)
+> [!IMPORTANT]
+> Os delimitadores `%%` de abertura e fechamento de `link-block` e `glossary-block` devem iniciar obrigatoriamente na coluna 0, sem indentação. Qualquer espaço antes de `%%` impede o casamento de padrões das expressões regulares no parser do vault.
+
+#### Frontmatter (`id`, `title`, `date`, `language`)
 
 O campo `id` identifica a nota de forma única e sequencial a partir do momento de sua criação, no formato `AAAAMMDDHHMMSS` — ano, mês, dia, hora, minuto e segundo, sem separadores. O campo `date` registra o mesmo instante de forma legível, no formato `AAAA-MM-DD HH:MM:SS`. Os dois campos derivam do mesmo momento de criação; o `id` é a forma compacta e ordenável desse valor, e o `date` é a forma legível.
 
-O campo `title` contém uma versão reduzida do assunto abordado — sem o subtítulo que acompanha o título principal do corpo da nota —, útil para exibição em listas, buscas e grafos de conhecimento. O campo `lang` indica a língua de redação da nota (`pt` para português brasileiro).
+O campo `title` contém uma versão reduzida do assunto abordado — sem o subtítulo que acompanha o título principal do corpo da nota —, útil para exibição em listas, buscas e grafos de conhecimento. O campo `language` indica a língua de redação da nota (`pt` para português brasileiro).
 
 Exemplo 1 — ruim: `id: 2026-08-23T14:08:50Z` (formato ISO com separadores, incompatível com o padrão exigido).
 
@@ -427,3 +440,6 @@ O documento gerado deve ter, no mínimo, 8000 caracteres. Esse valor é um piso,
 Para assuntos amplos, com múltiplos componentes, etapas, variantes, controvérsias ou aplicações, o texto deve ser mais extenso e mais profundo — na medida necessária para tratar o tema com completude, e não para atingir um número de caracteres. Nunca reduza a profundidade da explicação, omita componentes ou corte seções para caber em um teto de tamanho: não há limite máximo.
 
 Também não infle o texto artificialmente com redundância, repetição, rodeios ou floreios apenas para ultrapassar o mínimo. A extensão deve refletir a complexidade real do assunto — nunca preenchimento arbitrário.
+
+> [!NOTE]
+> Essa extensão aplica-se primariamente a notas de referência enciclopédicas, artigos de estudo e documentos estruturantes (MOCs). No ecossistema Zettelkasten, essas notas funcionam como matrizes conceituais das quais desdobram-se notas atômicas subsequentes, articuladas por conexões bidirecionais (`link_notes`) e integradas a mapas visuais em `maps/` (`create_canvas`).

@@ -31,17 +31,27 @@ Do **NOT** use this skill for:
 
 ## MCP Tools Quick Reference
 
-| Tool              | Purpose                                                                     | Key Arguments                                                                                         |
-| :---------------- | :-------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- |
-| `search_notes`    | Filter notes by text, regex, tag, date range, links, or orphan status       | `query`, `tags`, `tag_match_mode`, `links_to`, `links_from`, `orphans_only`, `folder`, `block_target` |
-| `get_note`        | Retrieve note content & parsed metadata by ID, filename, or path            | `identifier` (e.g. `20260530121554`, `20260530121554.estado.md`, or title)                            |
-| `create_note`     | Create a new structured note strictly inside `inbox/`                       | `title`, `subtitle`, `body`, `lang`, `tags`, `alias`, `link_block` (dict), `glossary_block` (dict)    |
-| `link_notes`      | Connect note to another note or concept placeholder in backmatter block     | `source_id_or_path`, `target_slug_or_id`, `description`, `bidirectional`, `block_type`                |
-| `unlink_notes`    | Remove a link or concept placeholder from backmatter block                  | `source_id_or_path`, `target_slug_or_id`, `bidirectional`, `block_type`                               |
-| `promote_note`    | Move fleeting note from `inbox/` to `notes/` with permanent integrity check | `note_id_or_path`, `overwrite`                                                                        |
-| `create_canvas`   | Create an Obsidian JSON Canvas 1.0 map inside `maps/`                       | `title`, `nodes`, `edges`, `lang`, `tags`                                                             |
-| `list_tags`       | List all unique tags (counts hidden by default)                             | `include_counts` (default `False`)                                                                    |
-| `get_vault_stats` | Global vault statistics (totals, orphans, languages, avg char count)        | _(None)_                                                                                              |
+| Tool              | Purpose                                                                     | Key Arguments                                                                                                     |
+| :---------------- | :-------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| `search_notes`    | Filter notes by text, regex, tag, language, links, or orphan status         | `query`, `tags`, `tag_match_mode`, `language`, `links_to`, `links_from`, `orphans_only`, `folder`, `block_target` |
+| `get_note`        | Retrieve note content & parsed metadata by ID, filename, or path            | `identifier` (e.g. `20260530121554`, `20260530121554.estado.md`, or title)                                        |
+| `create_note`     | Create a new structured note strictly inside `inbox/`                       | `title`, `subtitle`, `body`, `language`, `tags`, `alias`, `link_block` (dict), `glossary_block` (dict)            |
+| `link_notes`      | Connect note to another note or concept placeholder in backmatter block     | `source_id_or_path`, `target_slug_or_id`, `description`, `bidirectional`, `block_type`                            |
+| `unlink_notes`    | Remove a link or concept placeholder from backmatter block                  | `source_id_or_path`, `target_slug_or_id`, `bidirectional`, `block_type`                                           |
+| `promote_note`    | Move fleeting note from `inbox/` to `notes/` with permanent integrity check | `note_id_or_path` (or `identifier`), `overwrite`                                                                  |
+| `create_canvas`   | Create an Obsidian JSON Canvas 1.0 map inside `maps/`                       | `title`, `nodes`, `edges`, `language`, `tags`                                                                     |
+| `list_tags`       | List all unique tags (counts hidden by default)                             | `include_counts` (default `False`)                                                                                |
+| `get_vault_stats` | Global vault statistics (totals, orphans, languages, avg char count)        | _(None)_                                                                                                          |
+
+### MCP Resources
+
+The server exposes read-only MCP resources for direct document retrieval:
+
+| Resource URI Pattern    | MIME Type          | Description                                  |
+| :---------------------- | :----------------- | :------------------------------------------- |
+| `slipbox://notes/{id}`  | `text/markdown`    | Direct access to permanent notes in `notes/` |
+| `slipbox://inbox/{id}`  | `text/markdown`    | Direct access to fleeting notes in `inbox/`  |
+| `slipbox://canvas/{id}` | `application/json` | Direct access to JSON canvases in `maps/`    |
 
 ---
 
@@ -62,7 +72,7 @@ All new notes are created strictly in `inbox/` with automatically generated 14-d
   "title": "Aparato Estatal",
   "subtitle": "Estrutura Instrumental do Estado",
   "body": "O aparato estatal representa o conjunto técnico e administrativo...",
-  "lang": "pt",
+  "language": "pt",
   "tags": ["direito-administrativo", "organizacao"],
   "link_block": {
     "20260530121554.estado": "conceito central de Estado",
@@ -213,7 +223,7 @@ To edit existing prose:
    id: "20260530121554"
    title: Estado
    date: "2026-05-30 12:15:54"
-   lang: pt
+   language: pt
    alias:
      - State
    tags:
