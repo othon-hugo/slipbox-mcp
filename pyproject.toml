@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "slipbox-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Model Context Protocol (MCP) server for granular searching and integrity-preserving note management in Slipbox / Zettelkasten knowledge bases."
 readme = "README.md"
 requires-python = ">=3.11"

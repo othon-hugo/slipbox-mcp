@@ -12,6 +12,7 @@ from slipbox_mcp.exceptions import (
     InvalidQueryError,
     PathTraversalError,
     SlipboxError,
+    VaultValidationError,
 )
 from slipbox_mcp.models import (
     CreateCanvasInput,
@@ -276,6 +277,12 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
                 "validation_errors": doc.validation_errors,
                 "note": doc.model_dump(),
             }
+        except VaultValidationError as exc:
+            return {
+                "success": False,
+                "error": str(exc),
+                "validation_errors": exc.errors,
+            }
         except (SlipboxError, ValueError, FileExistsError, FileNotFoundError, OSError) as exc:
             return {"success": False, "error": str(exc)}
 
@@ -355,6 +362,173 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
         """Get overview statistics for the Slipbox vault."""
         return vault.get_vault_stats()
 
+    @mcp.tool()
+    def lint_note(
+        note_id_or_path: str = "",
+        all_notes: bool = False,
+        folder: NoteFolder = NoteFolder.ALL,
+        identifier: str | None = None,
+    ) -> dict[str, Any]:
+        """Validate note integrity against Zettelkasten rules (frontmatter, ID/date, backmatter, markdown).
+
+        Args:
+            note_id_or_path: Timestamp ID, filename, or relative path of note to lint.
+            all_notes: If True, lints all notes in the vault and returns a summary report.
+            folder: Target folder if linting all notes ('inbox', 'notes', 'archive', 'all').
+            identifier: Optional alias for note_id_or_path.
+        """
+        target = (note_id_or_path or identifier or "").strip()
+        try:
+            return vault.lint_note(note_id_or_path=target, all_notes=all_notes, folder=folder)
+        except (SlipboxError, ValueError, FileNotFoundError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
+    @mcp.tool()
+    def get_backlinks(
+        note_id_or_path: str = "",
+        identifier: str | None = None,
+    ) -> dict[str, Any]:
+        """Retrieve all incoming links (backlinks) pointing to this note from across the vault.
+
+        Args:
+            note_id_or_path: Timestamp ID, filename, or relative path of the note.
+            identifier: Optional alias for note_id_or_path.
+        """
+        target = (note_id_or_path or identifier or "").strip()
+        if not target:
+            return {"success": False, "error": "get_backlinks requires 'note_id_or_path'."}
+
+        try:
+            backlinks = vault.get_backlinks(note_id_or_path=target)
+            return {
+                "success": True,
+                "note_identifier": target,
+                "count": len(backlinks),
+                "backlinks": [b.model_dump() for b in backlinks],
+            }
+        except (SlipboxError, ValueError, FileNotFoundError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
+    @mcp.tool()
+    def get_outgoing_links(
+        note_id_or_path: str = "",
+        identifier: str | None = None,
+    ) -> dict[str, Any]:
+        """Retrieve all outgoing links and concept placeholders referenced by this note.
+
+        Args:
+            note_id_or_path: Timestamp ID, filename, or relative path of the note.
+            identifier: Optional alias for note_id_or_path.
+        """
+        target = (note_id_or_path or identifier or "").strip()
+        if not target:
+            return {"success": False, "error": "get_outgoing_links requires 'note_id_or_path'."}
+
+        try:
+            outgoing = vault.get_outgoing_links(note_id_or_path=target)
+            return {
+                "success": True,
+                "note_identifier": target,
+                "count": len(outgoing),
+                "outgoing_links": [o.model_dump() for o in outgoing],
+            }
+        except (SlipboxError, ValueError, FileNotFoundError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
+    @mcp.tool()
+    def rename_note(
+        new_title: str,
+        note_id_or_path: str = "",
+        new_slug: str | None = None,
+        update_references: bool = True,
+        identifier: str | None = None,
+    ) -> dict[str, Any]:
+        """Rename a note title and slug while preserving its immutable timestamp ID.
+
+        Optionally refactors all wikilinks referencing the old slug/title across other vault notes
+        and JSON canvas maps.
+
+        Args:
+            new_title: New human-readable title for the note.
+            note_id_or_path: Timestamp ID, filename, or relative path of the note to rename.
+            new_slug: Optional explicit kebab-case slug. Defaults to slug generated from new_title.
+            update_references: If True, automatically updates wikilinks across other notes. Defaults to True.
+            identifier: Optional alias for note_id_or_path.
+        """
+        target = (note_id_or_path or identifier or "").strip()
+        if not target:
+            return {"success": False, "error": "rename_note requires 'note_id_or_path'."}
+
+        try:
+            doc = vault.rename_note(
+                note_id_or_path=target,
+                new_title=new_title,
+                new_slug=new_slug,
+                update_references=update_references,
+            )
+            return {
+                "success": True,
+                "relative_path": doc.relative_path,
+                "note": doc.model_dump(),
+            }
+        except (SlipboxError, ValueError, FileExistsError, FileNotFoundError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
+    @mcp.tool()
+    def archive_note(
+        note_id_or_path: str = "",
+        identifier: str | None = None,
+    ) -> dict[str, Any]:
+        """Move a note from inbox/ or notes/ into the archive/ directory.
+
+        Args:
+            note_id_or_path: Timestamp ID, filename, or relative path of note to archive.
+            identifier: Optional alias for note_id_or_path.
+        """
+        target = (note_id_or_path or identifier or "").strip()
+        if not target:
+            return {"success": False, "error": "archive_note requires 'note_id_or_path'."}
+
+        try:
+            doc = vault.archive_note(note_id_or_path=target)
+            return {
+                "success": True,
+                "relative_path": doc.relative_path,
+                "note": doc.model_dump(),
+            }
+        except (SlipboxError, ValueError, FileExistsError, FileNotFoundError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
+    @mcp.tool()
+    def unarchive_note(
+        note_id_or_path: str = "",
+        destination_folder: str = "inbox",
+        identifier: str | None = None,
+    ) -> dict[str, Any]:
+        """Restore an archived note from archive/ back to inbox/ or notes/.
+
+        Args:
+            note_id_or_path: Timestamp ID, filename, or relative path of archived note.
+            destination_folder: Destination folder ('inbox' or 'notes'). Defaults to 'inbox'.
+            identifier: Optional alias for note_id_or_path.
+        """
+        target = (note_id_or_path or identifier or "").strip()
+        if not target:
+            return {"success": False, "error": "unarchive_note requires 'note_id_or_path'."}
+
+        try:
+            doc = vault.unarchive_note(
+                note_id_or_path=target,
+                destination_folder=destination_folder,
+            )
+            return {
+                "success": True,
+                "relative_path": doc.relative_path,
+                "note": doc.model_dump(),
+            }
+        except (SlipboxError, ValueError, FileExistsError, FileNotFoundError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
     @mcp.resource("slipbox://notes/{note_id}")
     def get_note_resource(note_id: str) -> str:
         """Resource providing raw Markdown content for a note in notes/."""
@@ -378,6 +552,14 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
         if content:
             return content
         return f"Canvas '{canvas_id}' not found."
+
+    @mcp.resource("slipbox://archive/{note_id}")
+    def get_archive_resource(note_id: str) -> str:
+        """Resource providing raw Markdown content for a note in archive/."""
+        doc = vault.get_note(identifier=note_id)
+        if doc:
+            return doc.raw_content
+        return f"Archived note '{note_id}' not found."
 
     return mcp
 

@@ -301,12 +301,78 @@ class VaultDatabase:
             cursor = conn.execute("SELECT id FROM canvases;")
             return {row["id"] for row in cursor.fetchall()}
 
+    def get_backlinks_for_note(
+        self,
+        note_id: str,
+        note_slug: str,
+        title: str,
+        aliases: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Retrieves all incoming links pointing to this note from across the vault."""
+        all_targets = [note_id, note_slug, f"{note_id}.{note_slug}", title]
+        if aliases:
+            all_targets.extend(aliases)
+
+        placeholders = ",".join("?" for _ in all_targets)
+        with self.transaction() as conn:
+            cursor = conn.execute(
+                f"""
+                SELECT 
+                    nl.source_id,
+                    n.title AS source_title,
+                    n.relative_path AS source_relative_path,
+                    n.folder AS source_folder,
+                    nl.target_ref,
+                    nl.description,
+                    nl.block_type
+                FROM note_links nl
+                JOIN notes n ON nl.source_id = n.id
+                WHERE nl.target_id = ? OR nl.target_ref IN ({placeholders})
+                ORDER BY n.relative_path ASC;
+                """,
+                [note_id, *all_targets],
+            )
+            return [dict(row) for row in cursor.fetchall()]
+
+    def get_outgoing_links_for_note(self, source_id: str) -> list[dict[str, Any]]:
+        """Retrieves all outgoing references and concepts linked by this note."""
+        with self.transaction() as conn:
+            cursor = conn.execute(
+                """
+                SELECT
+                    nl.target_ref,
+                    nl.target_id,
+                    target_note.title AS target_title,
+                    target_note.relative_path AS target_relative_path,
+                    target_note.folder AS target_folder,
+                    nl.description,
+                    nl.block_type
+                FROM note_links nl
+                LEFT JOIN notes target_note ON (
+                    nl.target_id = target_note.id
+                    OR nl.target_ref = target_note.slug
+                    OR nl.target_ref = target_note.id
+                )
+                WHERE nl.source_id = ?
+                ORDER BY nl.block_type ASC, nl.target_ref ASC;
+                """,
+                (source_id,),
+            )
+            rows = cursor.fetchall()
+            results: list[dict[str, Any]] = []
+            for row in rows:
+                row_dict = dict(row)
+                row_dict["is_resolved"] = row_dict["target_title"] is not None
+                results.append(row_dict)
+            return results
+
     def get_vault_stats(self) -> dict[str, Any]:
         """Aggregates comprehensive structural statistics directly from the database."""
         with self.transaction() as conn:
             total_notes = conn.execute("SELECT COUNT(*) AS c FROM notes;").fetchone()["c"]
             inbox_count = conn.execute("SELECT COUNT(*) AS c FROM notes WHERE folder = 'inbox';").fetchone()["c"]
             notes_count = conn.execute("SELECT COUNT(*) AS c FROM notes WHERE folder = 'notes';").fetchone()["c"]
+            archive_count = conn.execute("SELECT COUNT(*) AS c FROM notes WHERE folder = 'archive';").fetchone()["c"]
             total_canvases = conn.execute("SELECT COUNT(*) AS c FROM canvases;").fetchone()["c"]
             total_tags = conn.execute("SELECT COUNT(DISTINCT tag) AS c FROM note_tags;").fetchone()["c"]
 
@@ -338,6 +404,7 @@ class VaultDatabase:
                 "total_notes": total_notes,
                 "inbox_notes": inbox_count,
                 "permanent_notes": notes_count,
+                "archive_notes": archive_count,
                 "total_canvases": total_canvases,
                 "unique_tags_count": total_tags,
                 "orphan_notes_count": orphan_count,

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from slipbox_mcp.exceptions import DuplicateNoteError
+from slipbox_mcp.exceptions import DuplicateNoteError, VaultValidationError
 from slipbox_mcp.models import (
     CreateCanvasInput,
     CreateNoteInput,
@@ -165,14 +165,22 @@ def test_promote_note_moves_file_from_inbox_to_notes(vault: SlipboxVault) -> Non
 
 
 def test_promote_note_raises_duplicate_if_target_exists(vault: SlipboxVault) -> None:
-    # Arrange: note 20260601090000 exists in inbox/
+    # Arrange: note 20260530121138 exists in inbox/ and satisfies permanent validation
     # Pre-create target file in notes/ with the same standardized name
-    notes_target = vault.config.notes_path / "20260601090000.nota-isolada.md"
+    notes_target = vault.config.notes_path / "20260530121138.aparato-estatal.md"
     notes_target.write_text("existing target", encoding="utf-8")
 
     # Act & Assert
     with pytest.raises(DuplicateNoteError):
+        vault.promote_note(note_id_or_path="20260530121138")
+
+
+def test_promote_note_raises_validation_error_for_invalid_note(vault: SlipboxVault) -> None:
+    # Arrange: note 20260601090000 has no links/glossary
+    # Act & Assert
+    with pytest.raises(VaultValidationError) as exc_info:
         vault.promote_note(note_id_or_path="20260601090000")
+    assert len(exc_info.value.errors) > 0
 
 
 def test_demote_note_moves_file_from_notes_to_inbox(vault: SlipboxVault) -> None:

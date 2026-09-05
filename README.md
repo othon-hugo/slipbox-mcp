@@ -226,6 +226,60 @@ Moves a note from `notes/` back to `inbox/`, standardizing filename and returnin
 | :---------------- | :------- | :----------- | :-------------------------------------------- |
 | `note_id_or_path` | `string` | _(Required)_ | Note identifier or relative path in `notes/`. |
 
+### `archive_note`
+
+Moves a note from `notes/` or `inbox/` into the `archive/` directory, preserving historical records.
+
+| Parameter         | Type     | Default      | Description                                  |
+| :---------------- | :------- | :----------- | :------------------------------------------- |
+| `note_id_or_path` | `string` | _(Required)_ | Note identifier, filename, or relative path. |
+
+### `unarchive_note`
+
+Restores an archived note back to `inbox/` or `notes/`. When restored to `notes/`, permanent Zettelkasten criteria are strictly validated.
+
+| Parameter         | Type     | Default      | Description                                                |
+| :---------------- | :------- | :----------- | :--------------------------------------------------------- |
+| `note_id_or_path` | `string` | _(Required)_ | Note identifier, filename, or relative path in `archive/`. |
+| `destination`     | `string` | `"inbox"`    | Destination directory (`"inbox"` or `"notes"`).            |
+
+### `rename_note`
+
+Renames a note's title and slug while preserving its immutable 14-digit timestamp ID. Optionally refactors all referencing wikilinks in markdown files and canvas maps with atomic rollback protection.
+
+| Parameter           | Type      | Default      | Description                                               |
+| :------------------ | :-------- | :----------- | :-------------------------------------------------------- |
+| `note_id_or_path`   | `string`  | _(Required)_ | Note identifier, filename, or relative path.              |
+| `new_title`         | `string`  | _(Required)_ | New title for frontmatter and H1 header.                  |
+| `new_slug`          | `string`  | `null`       | Optional custom slug (defaults to slugified `new_title`). |
+| `update_references` | `boolean` | `true`       | If `true`, refactors wikilinks across vault notes/maps.   |
+
+### `lint_note`
+
+Audits a note or the entire vault against Zettelkasten integrity rules (frontmatter, ID-date consistency, filename pattern, markdown syntax, link block count >= 5, glossary items >= 5).
+
+| Parameter    | Type      | Default | Description                                                    |
+| :----------- | :-------- | :------ | :------------------------------------------------------------- |
+| `identifier` | `string`  | `""`    | Note identifier or filename to inspect.                        |
+| `all_notes`  | `boolean` | `false` | When `true`, runs lint audit across all notes in vault/folder. |
+| `folder`     | `string`  | `"all"` | Target directory (`"inbox"`, `"notes"`, `"archive"`, `"all"`). |
+
+### `get_backlinks`
+
+Retrieves all incoming links referencing a note.
+
+| Parameter         | Type     | Default      | Description                                |
+| :---------------- | :------- | :----------- | :----------------------------------------- |
+| `note_id_or_path` | `string` | _(Required)_ | Target note identifier, filename, or path. |
+
+### `get_outgoing_links`
+
+Retrieves all outgoing connections and concept placeholders from a note.
+
+| Parameter         | Type     | Default      | Description                                |
+| :---------------- | :------- | :----------- | :----------------------------------------- |
+| `note_id_or_path` | `string` | _(Required)_ | Source note identifier, filename, or path. |
+
 ### `create_canvas`
 
 Create an Obsidian JSON Canvas 1.0 visual map inside `maps/`.
@@ -252,6 +306,7 @@ The server registers direct resource URIs for reading notes and canvas visual ma
 
 - `slipbox://notes/{note_id}`: Direct access to Markdown content for notes in `notes/`.
 - `slipbox://inbox/{note_id}`: Direct access to Markdown content for notes in `inbox/`.
+- `slipbox://archive/{note_id}`: Direct access to Markdown content for notes in `archive/`.
 - `slipbox://canvas/{canvas_id}`: Direct access to JSON Canvas 1.0 content for maps in `maps/`.
 
 ## SQLite Database Index

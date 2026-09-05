@@ -14,6 +14,7 @@ FOLDER_NOTES: Final[str] = "notes"
 FOLDER_MAPS: Final[str] = "maps"
 FOLDER_TEMPLATES: Final[str] = "templates"
 FOLDER_ATTACHMENTS: Final[str] = "attachments"
+FOLDER_ARCHIVE: Final[str] = "archive"
 FOLDER_DATABASE: Final[str] = "vault"
 DATABASE_FILENAME: Final[str] = "vault.db"
 
@@ -64,6 +65,11 @@ class SlipboxConfig:
         return self._root_path / FOLDER_ATTACHMENTS
 
     @property
+    def archive_path(self) -> Path:
+        """Absolute path to the archive directory."""
+        return self._root_path / FOLDER_ARCHIVE
+
+    @property
     def database_dir(self) -> Path:
         """Absolute path to the internal vault database directory."""
         return self._root_path / FOLDER_DATABASE
@@ -106,6 +112,7 @@ class SlipboxConfig:
             self.maps_path,
             self.templates_path,
             self.attachments_path,
+            self.archive_path,
             self.database_dir,
         ):
             folder.mkdir(parents=True, exist_ok=True)
@@ -147,6 +154,7 @@ class SlipboxConfig:
 __all__: Final[list[str]] = [
     "DATABASE_FILENAME",
     "ENV_SLIPBOX_PATH",
+    "FOLDER_ARCHIVE",
     "FOLDER_ATTACHMENTS",
     "FOLDER_DATABASE",
     "FOLDER_INBOX",

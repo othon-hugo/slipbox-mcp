@@ -19,6 +19,7 @@ from slipbox_mcp.blocks import (
     remove_link_from_content,
 )
 from slipbox_mcp.config import (
+    FOLDER_ARCHIVE,
     FOLDER_INBOX,
     FOLDER_MAPS,
     FOLDER_NOTES,
@@ -30,12 +31,14 @@ from slipbox_mcp.exceptions import (
     InvalidBlockTypeError,
     NoteNotFoundError,
     PathTraversalError,
+    VaultValidationError,
 )
 from slipbox_mcp.fs import (
     atomic_write_text,
     safe_resolve_child,
 )
 from slipbox_mcp.models import (
+    BacklinkItem,
     CanvasDocument,
     CanvasEdge,
     CanvasNode,
@@ -45,6 +48,8 @@ from slipbox_mcp.models import (
     NoteDocument,
     NoteFolder,
     NoteFrontmatter,
+    OutgoingLinkItem,
+    RenameNoteInput,
     TagCount,
     UnlinkNotesInput,
     VaultStats,
@@ -58,6 +63,7 @@ from slipbox_mcp.validator import (
     generate_slug,
     generate_timestamp_and_date,
     is_valid_timestamp_id,
+    lint_note_document,
     validate_frontmatter,
     validate_permanent_note_integrity,
 )
@@ -278,6 +284,7 @@ class SlipboxVault:
             for target_dir in (
                 self._config.notes_path,
                 self._config.inbox_path,
+                self._config.archive_path,
                 self._config.maps_path,
             ):
                 if target_dir.exists():
@@ -490,6 +497,11 @@ class SlipboxVault:
         dest_dir = self._config.notes_path
         dest_dir.mkdir(parents=True, exist_ok=True)
 
+        # Enforce permanent Zettelkasten integrity rules before moving
+        validation_errors = validate_permanent_note_integrity(doc=doc)
+        if validation_errors:
+            raise VaultValidationError(errors=validation_errors)
+
         note_slug = doc.slug or generate_slug(text=doc.frontmatter.title)
         standardized_name = build_filename(
             timestamp_id=doc.frontmatter.id,
@@ -524,10 +536,7 @@ class SlipboxVault:
                 folder=FOLDER_NOTES,
             )
 
-        promoted_doc.validation_errors = validate_permanent_note_integrity(
-            doc=promoted_doc,
-        )
-
+        promoted_doc.validation_errors = []
         return promoted_doc
 
     def demote_note(self, note_id_or_path: str) -> NoteDocument:
@@ -584,6 +593,332 @@ class SlipboxVault:
 
         return demoted_doc
 
+    def archive_note(self, note_id_or_path: str) -> NoteDocument:
+        """Moves a note from inbox or notes to archive directory with rollback handler."""
+        # Find note in inbox or notes first
+        doc = self.get_note(identifier=f"notes/{note_id_or_path}") or self.get_note(identifier=f"inbox/{note_id_or_path}")
+        if doc is None:
+            doc = self.get_note(identifier=note_id_or_path)
+
+        if doc is None:
+            raise NoteNotFoundError(identifier=note_id_or_path)
+
+        if doc.folder == FOLDER_ARCHIVE:
+            raise DuplicateNoteError(target_path=f"archive/{doc.id}")
+
+        src_path = Path(doc.absolute_path)
+        dest_dir = self._config.archive_path
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        note_slug = doc.slug or generate_slug(text=doc.frontmatter.title)
+        standardized_name = build_filename(
+            timestamp_id=doc.frontmatter.id,
+            slug=note_slug,
+        )
+        dest_path = dest_dir / standardized_name
+
+        if dest_path.exists():
+            raise DuplicateNoteError(target_path=str(dest_path.name))
+
+        content = src_path.read_text(encoding="utf-8")
+
+        # Step 1: Atomically write to destination
+        atomic_write_text(target_path=dest_path, content=content)
+
+        # Step 2: Remove source if distinct, with rollback of destination on error
+        if src_path != dest_path and src_path.exists():
+            try:
+                src_path.unlink()
+            except Exception:
+                if dest_path.exists():
+                    dest_path.unlink(missing_ok=True)
+                raise
+
+        self.sync_index()
+
+        archived_doc = self.get_note(identifier=str(dest_path.relative_to(self._config.root_path)))
+        if archived_doc is None:
+            archived_doc = parse_note_content(
+                content=content,
+                file_path=dest_path,
+                folder=FOLDER_ARCHIVE,
+            )
+
+        return archived_doc
+
+    def unarchive_note(
+        self,
+        note_id_or_path: str,
+        destination_folder: str | None = None,
+        destination: str | None = None,
+    ) -> NoteDocument:
+        """Moves an archived note back to inbox or notes directory with rollback handler."""
+        doc = self.get_note(identifier=f"archive/{note_id_or_path}")
+        if doc is None:
+            for cached_doc in self.load_all_notes(folder=FOLDER_ARCHIVE):
+                if cached_doc.id == note_id_or_path or cached_doc.slug == note_id_or_path or Path(cached_doc.relative_path).name == note_id_or_path:
+                    doc = cached_doc
+                    break
+        if doc is None:
+            doc = self.get_note(identifier=note_id_or_path)
+
+        if doc is None:
+            raise NoteNotFoundError(identifier=note_id_or_path)
+
+        target_folder = destination or destination_folder or "inbox"
+        clean_folder = target_folder.strip().lower()
+        if clean_folder not in (FOLDER_INBOX, FOLDER_NOTES):
+            raise ValueError(
+                f"Invalid destination folder '{target_folder}'. Must be 'inbox' or 'notes'.",
+            )
+
+        if clean_folder == FOLDER_NOTES:
+            validation_errors = validate_permanent_note_integrity(doc=doc)
+            if validation_errors:
+                raise VaultValidationError(errors=validation_errors)
+
+        dest_dir = self._config.inbox_path if clean_folder == FOLDER_INBOX else self._config.notes_path
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        src_path = Path(doc.absolute_path)
+        note_slug = doc.slug or generate_slug(text=doc.frontmatter.title)
+        standardized_name = build_filename(
+            timestamp_id=doc.frontmatter.id,
+            slug=note_slug,
+        )
+        dest_path = dest_dir / standardized_name
+
+        if dest_path.exists() and dest_path != src_path:
+            raise DuplicateNoteError(target_path=str(dest_path.name))
+
+        content = src_path.read_text(encoding="utf-8")
+
+        # Step 1: Atomically write to destination
+        atomic_write_text(target_path=dest_path, content=content)
+
+        # Step 2: Remove source if distinct, with rollback on error
+        if src_path != dest_path and src_path.exists():
+            try:
+                src_path.unlink()
+            except Exception:
+                if dest_path.exists():
+                    dest_path.unlink(missing_ok=True)
+                raise
+
+        self.sync_index()
+
+        restored_doc = self.get_note(identifier=str(dest_path.relative_to(self._config.root_path)))
+        if restored_doc is None:
+            restored_doc = parse_note_content(
+                content=content,
+                file_path=dest_path,
+                folder=clean_folder,
+            )
+
+        return restored_doc
+
+    def get_backlinks(self, note_id_or_path: str) -> list[BacklinkItem]:
+        """Retrieves all incoming links referencing this note."""
+        doc = self.get_note(identifier=note_id_or_path)
+        if doc is None:
+            raise NoteNotFoundError(identifier=note_id_or_path)
+
+        raw_links = self._database.get_backlinks_for_note(
+            note_id=doc.id,
+            note_slug=doc.slug,
+            title=doc.frontmatter.title,
+            aliases=doc.frontmatter.alias,
+        )
+
+        return [
+            BacklinkItem(
+                source_id=item["source_id"],
+                source_title=item["source_title"],
+                source_relative_path=item["source_relative_path"],
+                source_folder=item["source_folder"],
+                target_ref=item["target_ref"],
+                description=item.get("description"),
+                block_type=item["block_type"],
+            )
+            for item in raw_links
+        ]
+
+    def get_outgoing_links(self, note_id_or_path: str) -> list[OutgoingLinkItem]:
+        """Retrieves all outgoing references and concepts linked from this note."""
+        doc = self.get_note(identifier=note_id_or_path)
+        if doc is None:
+            raise NoteNotFoundError(identifier=note_id_or_path)
+
+        raw_links = self._database.get_outgoing_links_for_note(source_id=doc.id)
+
+        return [
+            OutgoingLinkItem(
+                target_ref=item["target_ref"],
+                target_id=item.get("target_id"),
+                target_title=item.get("target_title"),
+                target_relative_path=item.get("target_relative_path"),
+                target_folder=item.get("target_folder"),
+                description=item.get("description"),
+                block_type=item["block_type"],
+                is_resolved=item.get("is_resolved", False),
+            )
+            for item in raw_links
+        ]
+
+    def lint_note(
+        self,
+        note_id_or_path: str = "",
+        all_notes: bool = False,
+        folder: NoteFolder | str = NoteFolder.ALL,
+    ) -> dict[str, Any]:
+        """Runs linting and structural analysis on a single note or across the vault."""
+        clean_id = note_id_or_path.strip()
+
+        if all_notes or clean_id == "all" or (not clean_id and not note_id_or_path):
+            notes = self.load_all_notes(folder=folder)
+            reports = [lint_note_document(doc=n) for n in notes]
+            valid_count = sum(1 for r in reports if r.is_valid_for_promotion)
+            invalid_count = len(reports) - valid_count
+
+            return {
+                "total_checked": len(reports),
+                "valid_for_promotion_count": valid_count,
+                "needs_attention_count": invalid_count,
+                "reports": [r.model_dump() for r in reports],
+            }
+
+        doc = self.get_note(identifier=clean_id)
+        if doc is None:
+            raise NoteNotFoundError(identifier=clean_id)
+
+        report = lint_note_document(doc=doc)
+        return report.model_dump()
+
+    def rename_note(
+        self,
+        payload: RenameNoteInput | None = None,
+        note_id_or_path: str | None = None,
+        new_title: str | None = None,
+        new_slug: str | None = None,
+        update_references: bool = True,
+    ) -> NoteDocument:
+        """Renames a note's title and slug while preserving its immutable timestamp ID."""
+        if payload is not None:
+            target_id_or_path = payload.note_id_or_path
+            target_title = payload.new_title
+            target_slug = payload.new_slug
+            target_update_refs = payload.update_references
+        else:
+            if note_id_or_path is None or new_title is None:
+                raise ValueError("rename_note requires either payload or note_id_or_path and new_title.")
+            target_id_or_path = note_id_or_path
+            target_title = new_title
+            target_slug = new_slug
+            target_update_refs = update_references
+
+        clean_title = target_title.strip()
+        if not clean_title:
+            raise ValueError("rename_note: 'new_title' must not be empty.")
+
+        doc = self.get_note(identifier=target_id_or_path)
+        if doc is None:
+            raise NoteNotFoundError(identifier=target_id_or_path)
+
+        old_slug = doc.slug
+        old_id = doc.id
+        old_path = Path(doc.absolute_path)
+        target_dir = old_path.parent
+
+        slug = target_slug.strip() if target_slug and target_slug.strip() else generate_slug(text=clean_title)
+        new_filename = build_filename(timestamp_id=old_id, slug=slug)
+        new_path = target_dir / new_filename
+
+        if new_path.exists() and new_path != old_path:
+            raise DuplicateNoteError(target_path=str(new_path.name))
+
+        old_content = old_path.read_text(encoding="utf-8")
+        updated_content = _update_note_title_and_heading(
+            content=old_content,
+            new_title=clean_title,
+        )
+
+        touched_files: dict[Path, str] = {}
+        if target_update_refs:
+            old_targets = [
+                f"[[{old_id}.{old_slug}]]",
+                f"[[{old_slug}]]",
+            ]
+            new_target_ref = f"[[{old_id}.{slug}]]"
+
+            all_notes = self.load_all_notes(folder=NoteFolder.ALL)
+            for other_note in all_notes:
+                if other_note.id == old_id:
+                    continue
+
+                other_file = Path(other_note.absolute_path)
+                other_text = other_note.raw_content
+                modified_text = other_text
+
+                for old_ref in old_targets:
+                    if old_ref in modified_text:
+                        modified_text = modified_text.replace(old_ref, new_target_ref)
+
+                if modified_text != other_text:
+                    touched_files[other_file] = other_text
+
+            old_rel_path = str(old_path.relative_to(self._config.root_path))
+            new_rel_path = str(new_path.relative_to(self._config.root_path))
+            if self._config.maps_path.exists():
+                for canvas_file in self._config.maps_path.glob("*.canvas"):
+                    canvas_text = canvas_file.read_text(encoding="utf-8")
+                    if old_rel_path in canvas_text:
+                        touched_files[canvas_file] = canvas_text
+
+        modified_written: list[Path] = []
+        try:
+            if update_references:
+                for file_path, original_text in touched_files.items():
+                    if file_path.suffix == ".canvas":
+                        new_canvas_text = original_text.replace(old_rel_path, new_rel_path)
+                        atomic_write_text(target_path=file_path, content=new_canvas_text)
+                    else:
+                        new_note_text = original_text
+                        for old_ref in (f"[[{old_id}.{old_slug}]]", f"[[{old_slug}]]"):
+                            new_note_text = new_note_text.replace(old_ref, f"[[{old_id}.{slug}]]")
+                        atomic_write_text(target_path=file_path, content=new_note_text)
+                    modified_written.append(file_path)
+
+            atomic_write_text(target_path=new_path, content=updated_content)
+
+            if new_path != old_path and old_path.exists():
+                old_path.unlink()
+
+        except Exception:
+            for file_path in modified_written:
+                orig = touched_files.get(file_path)
+                if orig is not None:
+                    atomic_write_text(target_path=file_path, content=orig)
+
+            if new_path.exists() and new_path != old_path:
+                new_path.unlink(missing_ok=True)
+            if not old_path.exists():
+                atomic_write_text(target_path=old_path, content=old_content)
+
+            self.sync_index()
+            raise
+
+        self.sync_index()
+
+        renamed_doc = self.get_note(identifier=old_id)
+        if renamed_doc is None:
+            renamed_doc = parse_note_content(
+                content=updated_content,
+                file_path=new_path,
+                folder=doc.folder,
+            )
+
+        return renamed_doc
+
     def create_canvas(self, payload: CreateCanvasInput) -> tuple[CanvasDocument, str]:
         """Creates a new Obsidian JSON Canvas 1.0 file in maps/."""
         maps_dir = self._config.maps_path
@@ -637,6 +972,7 @@ class SlipboxVault:
 
         inbox_count = sum(1 for n in all_notes if n.folder == FOLDER_INBOX)
         notes_count = sum(1 for n in all_notes if n.folder == FOLDER_NOTES)
+        archive_count = sum(1 for n in all_notes if n.folder == FOLDER_ARCHIVE)
         maps_count = sum(1 for n in all_notes if n.folder == FOLDER_MAPS) + len(self._canvas_cache)
 
         total_chars = sum(note.char_count for note in all_notes)
@@ -646,6 +982,7 @@ class SlipboxVault:
             total_notes=len(all_notes),
             inbox_count=inbox_count,
             notes_count=notes_count,
+            archive_count=archive_count,
             maps_count=maps_count,
             tags_count=len(self._tag_counter),
             unique_tags=self.list_all_tags(),
@@ -747,11 +1084,48 @@ class SlipboxVault:
         if folder_str == NoteFolder.MAPS.value or folder_str == FOLDER_MAPS:
             return [(FOLDER_MAPS, self._config.maps_path)]
 
-        return [
+        if folder_str == NoteFolder.ARCHIVE.value or folder_str == FOLDER_ARCHIVE:
+            return [(FOLDER_ARCHIVE, self._config.archive_path)]
+
+        targets = [
             (FOLDER_INBOX, self._config.inbox_path),
             (FOLDER_NOTES, self._config.notes_path),
             (FOLDER_MAPS, self._config.maps_path),
         ]
+        if self._config.archive_path.exists():
+            targets.append((FOLDER_ARCHIVE, self._config.archive_path))
+
+        return targets
+
+
+def _update_note_title_and_heading(content: str, new_title: str) -> str:
+    """Helper to update frontmatter title and H1 heading preserving subtitles."""
+    # 1. Update frontmatter title
+    content = re.sub(
+        r"^title:\s*.*$",
+        f"title: {new_title}",
+        content,
+        count=1,
+        flags=re.MULTILINE,
+    )
+
+    # 2. Update H1 heading
+    def _replace_h1(match: re.Match[str]) -> str:
+        current_h1 = match.group(1).strip()
+        if ":" in current_h1:
+            _, subtitle = current_h1.split(":", 1)
+            return f"# {new_title}: {subtitle.strip()}"
+        return f"# {new_title}"
+
+    content = re.sub(
+        r"^#\s+(.+)$",
+        _replace_h1,
+        content,
+        count=1,
+        flags=re.MULTILINE,
+    )
+
+    return content
 
 
 __all__: Final[list[str]] = [

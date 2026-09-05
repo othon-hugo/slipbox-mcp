@@ -17,15 +17,16 @@ from slipbox_mcp.vault import SlipboxVault
 
 @pytest.fixture
 def temp_vault_dir(tmp_path: Path) -> Path:
-    """Creates a temporary Slipbox vault directory structure."""
     inbox = tmp_path / "inbox"
     notes = tmp_path / "notes"
+    archive = tmp_path / "archive"
     maps = tmp_path / "maps"
     templates = tmp_path / "templates"
     attachments = tmp_path / "attachments"
 
     inbox.mkdir(parents=True)
     notes.mkdir(parents=True)
+    archive.mkdir(parents=True)
     maps.mkdir(parents=True)
     templates.mkdir(parents=True)
     attachments.mkdir(parents=True)
@@ -62,12 +63,25 @@ def temp_vault_dir(tmp_path: Path) -> Path:
         frontmatter=note_b_fm,
         title="Aparato Estatal",
         subtitle="Estrutura Instrumental",
-        body="O Aparato Estatal e o aparelhamento tecnico para satisfazer necessidades da coletividade.",
+        body=(
+            "O Aparato Estatal e o aparelhamento tecnico e administrativo estruturado para satisfazer as necessidades "
+            "essenciais e secundarias de toda a coletividade. Funciona sob diretrizes governamentais estritas, operando "
+            "como instrumento de concretizacao das politicas publicas e servicos essenciais do Estado de Direito."
+        ),
         link_block=[
-            "[[20260530121554.estado]]",
-            "[[20260530122128.governo]]",
+            "[[20260530121554.estado]]: pessoa juridica de direito publico",
+            "[[20260530122128.governo]]: cupula diretiva do poder estatal",
+            "[[20260530123500.administracao-publica]]: gestao executiva",
+            "[[20260530124000.servico-publico]]: prestacao a sociedade",
+            "[[20260530124500.interesse-coletivo]]: finalidade publica",
         ],
-        glossary_block=["[[Orgaos Publicos]]: centros de competencia despersonalizados"],
+        glossary_block=[
+            "[[Orgaos Publicos]]: centros de competencia despersonalizados",
+            "[[Agentes Publicos]]: pessoas fisicas que manifestam a vontade estatal",
+            "[[Entidades Administrativas]]: pessoas juridicas da administracao indireta",
+            "[[Competencia]]: limite legal do poder de agir",
+            "[[Hierarquia]]: relacao de subordinacao entre orgaos",
+        ],
     )
     (inbox / "20260530121138.aparato-estatal.md").write_text(note_b_content, encoding="utf-8")
 

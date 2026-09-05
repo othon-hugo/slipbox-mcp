@@ -16,6 +16,7 @@ class NoteFolder(str, Enum):
     INBOX = "inbox"
     NOTES = "notes"
     MAPS = "maps"
+    ARCHIVE = "archive"
     ALL = "all"
 
 
@@ -357,6 +358,7 @@ class VaultStats(BaseModel):
     total_notes: int
     inbox_count: int
     notes_count: int
+    archive_count: int = 0
     maps_count: int
     tags_count: int
     unique_tags: list[TagCount] = Field(default_factory=list)
@@ -365,7 +367,56 @@ class VaultStats(BaseModel):
     avg_char_count: float
 
 
+class BacklinkItem(BaseModel):
+    """Incoming connection from another note."""
+
+    source_id: str
+    source_title: str
+    source_relative_path: str
+    source_folder: str
+    target_ref: str
+    description: str | None = None
+    block_type: str
+
+
+class OutgoingLinkItem(BaseModel):
+    """Outgoing connection or concept placeholder referenced by a note."""
+
+    target_ref: str
+    target_id: str | None = None
+    target_title: str | None = None
+    target_relative_path: str | None = None
+    target_folder: str | None = None
+    description: str | None = None
+    block_type: str
+    is_resolved: bool = False
+
+
+class NoteLintReport(BaseModel):
+    """Structural linting and integrity analysis for a note."""
+
+    id: str
+    title: str
+    relative_path: str
+    folder: str
+    is_valid_for_promotion: bool
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    link_count: int = 0
+    glossary_count: int = 0
+
+
+class RenameNoteInput(BaseModel):
+    """Input payload for renaming a note and updating references."""
+
+    note_id_or_path: str
+    new_title: str
+    new_slug: str | None = None
+    update_references: bool = True
+
+
 __all__: Final[list[str]] = [
+    "BacklinkItem",
     "CanvasDocument",
     "CanvasEdge",
     "CanvasNode",
@@ -375,7 +426,10 @@ __all__: Final[list[str]] = [
     "NoteDocument",
     "NoteFolder",
     "NoteFrontmatter",
+    "NoteLintReport",
     "NoteSearchResult",
+    "OutgoingLinkItem",
+    "RenameNoteInput",
     "SearchBlockTarget",
     "SearchFilter",
     "SearchMatchSnippet",
