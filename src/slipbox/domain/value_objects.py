@@ -90,7 +90,9 @@ class NoteAbstract:
         length = len(stripped)
 
         if not (MIN_ABSTRACT_LENGTH <= length <= MAX_ABSTRACT_LENGTH):
-            raise ValueError(f"NoteAbstract must contain between {MIN_ABSTRACT_LENGTH} and {MAX_ABSTRACT_LENGTH} characters, got {length}.")
+            raise ValueError(
+                f"NoteAbstract must contain between {MIN_ABSTRACT_LENGTH} and {MAX_ABSTRACT_LENGTH} characters, got {length}."
+            )
 
     def __str__(self) -> str:
         return self.value

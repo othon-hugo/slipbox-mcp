@@ -190,9 +190,13 @@ class AbstractLengthRule:
                     rule_name=self.rule_name,
                     field="abstract",
                     rejected_value=f"{length} caracteres",
-                    message=(f"O abstract deve conter entre {self._min_chars} e {self._max_chars} caracteres. Tamanho atual: {length} caracteres."),
+                    message=(
+                        f"O abstract deve conter entre {self._min_chars} e {self._max_chars} caracteres. Tamanho atual: {length} caracteres."
+                    ),
                     severity=severity,
-                    suggested_action=(f"Ajuste o resumo com update_note_abstract para atingir o intervalo de {self._min_chars} a {self._max_chars} caracteres."),
+                    suggested_action=(
+                        f"Ajuste o resumo com update_note_abstract para atingir o intervalo de {self._min_chars} a {self._max_chars} caracteres."
+                    ),
                 )
             ]
 
