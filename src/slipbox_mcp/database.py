@@ -483,6 +483,11 @@ class VaultDatabase:
                 (CURRENT_SCHEMA_VERSION, datetime.now(UTC).isoformat()),
             )
 
+        try:
+            self._db_path.chmod(0o666)
+        except OSError:
+            pass
+
 
 __all__: Final[list[str]] = [
     "BUSY_TIMEOUT_MS",

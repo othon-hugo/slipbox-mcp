@@ -176,16 +176,16 @@ Fetch complete note details, structured frontmatter, parsed blocks, and raw cont
 
 Create a new note strictly inside `inbox/` adhering to Zettelkasten rules and standardized filenames.
 
-| Parameter        | Type            | Default      | Description                                               |
-| :--------------- | :-------------- | :----------- | :-------------------------------------------------------- |
-| `title`          | `string`        | _(Required)_ | Short title of the concept for frontmatter and H1.        |
-| `subtitle`       | `string`        | `null`       | Optional subtitle for the `# Title: Subtitle` heading.    |
-| `body`           | `string`        | `""`         | Main body text.                                           |
-| `language`       | `string`        | `"pt"`       | Language code (e.g. `"pt"`, `"en"`).                      |
-| `tags`           | `array[string]` | `[]`         | List of taxonomic tags.                                   |
-| `alias`          | `array[string]` | `[]`         | Alternative names or cross-lingual aliases.               |
-| `link_block`     | `object`        | `null`       | Connected concepts (mapping of target to description).    |
-| `glossary_block` | `object`        | `null`       | Vocabulary definitions (mapping of term to definition).   |
+| Parameter        | Type            | Default      | Description                                             |
+| :--------------- | :-------------- | :----------- | :------------------------------------------------------ |
+| `title`          | `string`        | _(Required)_ | Short title of the concept for frontmatter and H1.      |
+| `subtitle`       | `string`        | `null`       | Optional subtitle for the `# Title: Subtitle` heading.  |
+| `body`           | `string`        | `""`         | Main body text.                                         |
+| `language`       | `string`        | `"pt"`       | Language code (e.g. `"pt"`, `"en"`).                    |
+| `tags`           | `array[string]` | `[]`         | List of taxonomic tags.                                 |
+| `alias`          | `array[string]` | `[]`         | Alternative names or cross-lingual aliases.             |
+| `link_block`     | `object`        | `null`       | Connected concepts (mapping of target to description).  |
+| `glossary_block` | `object`        | `null`       | Vocabulary definitions (mapping of term to definition). |
 
 ### `link_notes`
 
@@ -214,10 +214,17 @@ Remove a link to a target note or concept placeholder from a note's backmatter b
 
 Promotes a drafted note from `inbox/` to `notes/`, standardizing filename and validating permanent note integrity.
 
-| Parameter         | Type      | Default      | Description                                          |
-| :---------------- | :-------- | :----------- | :--------------------------------------------------- |
-| `note_id_or_path` | `string`  | _(Required)_ | Note identifier or relative path in `inbox/`.        |
-| `overwrite`       | `boolean` | `false`      | Allow overwriting in `notes/` if destination exists. |
+| Parameter         | Type     | Default      | Description                                   |
+| :---------------- | :------- | :----------- | :-------------------------------------------- |
+| `note_id_or_path` | `string` | _(Required)_ | Note identifier or relative path in `inbox/`. |
+
+### `demote_note`
+
+Moves a note from `notes/` back to `inbox/`, standardizing filename and returning it to draft status.
+
+| Parameter         | Type     | Default      | Description                                   |
+| :---------------- | :------- | :----------- | :-------------------------------------------- |
+| `note_id_or_path` | `string` | _(Required)_ | Note identifier or relative path in `notes/`. |
 
 ### `create_canvas`
 
@@ -227,7 +234,7 @@ Create an Obsidian JSON Canvas 1.0 visual map inside `maps/`.
 | :--------- | :-------------- | :----------- | :---------------------------------------------------- |
 | `title`    | `string`        | _(Required)_ | Canvas title used for filename and header.            |
 | `nodes`    | `array[object]` | `[]`         | List of JSON Canvas 1.0 nodes (`text`, `file`, etc.). |
-| `edges`    | `array[object]` | `[]`         | List of JSON Canvas 1.0 directed edges.              |
+| `edges`    | `array[object]` | `[]`         | List of JSON Canvas 1.0 directed edges.               |
 | `language` | `string`        | `"pt"`       | Language code.                                        |
 | `tags`     | `array[string]` | `[]`         | Taxonomic tags.                                       |
 
@@ -259,4 +266,4 @@ The vault maintains an SQLite database index located at `<vault_root>/vault/vaul
   - `note_aliases`: Alternate titles and multi-language aliases.
   - `note_links`: Delimited block links and inline wikilinks with resolved targets.
   - `canvases` & `canvas_nodes`: Obsidian Canvas structures and node references.
-- **Automatic Sync**: Synchronized during `create_note`, `link_notes`, `unlink_notes`, `promote_note`, `create_canvas`, and on startup via `sync_index`. It can also be rebuilt or validated via CLI with `--sync-db`.
+- **Automatic Sync**: Synchronized during `create_note`, `link_notes`, `unlink_notes`, `promote_note`, `demote_note`, `create_canvas`, and on startup via `sync_index`. It can also be rebuilt or validated via CLI with `--sync-db`.

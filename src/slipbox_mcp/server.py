@@ -256,33 +256,49 @@ def create_server(config: SlipboxConfig | None = None) -> MCPServer:
     @mcp.tool()
     def promote_note(
         note_id_or_path: str = "",
-        overwrite: bool = False,
         identifier: str | None = None,
-        force: bool = False,
     ) -> dict[str, Any]:
         """Promote a note from inbox/ to notes/ with permanent note integrity validation.
 
         Args:
             note_id_or_path: Timestamp ID, filename, or relative path in inbox/.
-            overwrite: If True, allows overwriting in notes/.
             identifier: Optional alias for note_id_or_path.
-            force: Optional alias for overwrite.
         """
         target_id = (note_id_or_path or identifier or "").strip()
         if not target_id:
             return {"success": False, "error": "promote_note requires 'note_id_or_path'."}
 
-        allow_overwrite = overwrite or force
-
         try:
-            doc = vault.promote_note(
-                note_id_or_path=target_id,
-                overwrite=allow_overwrite,
-            )
+            doc = vault.promote_note(note_id_or_path=target_id)
             return {
                 "success": True,
                 "relative_path": doc.relative_path,
                 "validation_errors": doc.validation_errors,
+                "note": doc.model_dump(),
+            }
+        except (SlipboxError, ValueError, FileExistsError, FileNotFoundError, OSError) as exc:
+            return {"success": False, "error": str(exc)}
+
+    @mcp.tool()
+    def demote_note(
+        note_id_or_path: str = "",
+        identifier: str | None = None,
+    ) -> dict[str, Any]:
+        """Demote a permanent note from notes/ back to inbox/ for drafting or revision.
+
+        Args:
+            note_id_or_path: Timestamp ID, filename, or relative path in notes/.
+            identifier: Optional alias for note_id_or_path.
+        """
+        target_id = (note_id_or_path or identifier or "").strip()
+        if not target_id:
+            return {"success": False, "error": "demote_note requires 'note_id_or_path'."}
+
+        try:
+            doc = vault.demote_note(note_id_or_path=target_id)
+            return {
+                "success": True,
+                "relative_path": doc.relative_path,
                 "note": doc.model_dump(),
             }
         except (SlipboxError, ValueError, FileExistsError, FileNotFoundError, OSError) as exc:

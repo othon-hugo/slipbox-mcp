@@ -472,14 +472,17 @@ class SlipboxVault:
 
         return updated_source or source_doc
 
-    def promote_note(
-        self,
-        note_id_or_path: str,
-        overwrite: bool = False,
-        force: bool = False,
-    ) -> NoteDocument:
-        """Moves a note from inbox to notes directory with permanent validation and rollback."""
-        doc = self.get_note(identifier=note_id_or_path)
+    def promote_note(self, note_id_or_path: str) -> NoteDocument:
+        """Moves a fleeting note from inbox to notes directory with permanent validation and rollback."""
+        doc = self.get_note(identifier=f"inbox/{note_id_or_path}")
+        if doc is None:
+            for cached_doc in self.load_all_notes(folder=FOLDER_INBOX):
+                if cached_doc.id == note_id_or_path or cached_doc.slug == note_id_or_path or Path(cached_doc.relative_path).name == note_id_or_path:
+                    doc = cached_doc
+                    break
+        if doc is None:
+            doc = self.get_note(identifier=note_id_or_path)
+
         if doc is None:
             raise NoteNotFoundError(identifier=note_id_or_path)
 
@@ -494,8 +497,7 @@ class SlipboxVault:
         )
         dest_path = dest_dir / standardized_name
 
-        allow_overwrite = overwrite or force
-        if dest_path.exists() and not allow_overwrite and dest_path != src_path:
+        if dest_path.exists() and dest_path != src_path:
             raise DuplicateNoteError(target_path=str(dest_path.name))
 
         content = src_path.read_text(encoding="utf-8")
@@ -527,6 +529,60 @@ class SlipboxVault:
         )
 
         return promoted_doc
+
+    def demote_note(self, note_id_or_path: str) -> NoteDocument:
+        """Moves a permanent note from notes back to inbox directory with rollback handler."""
+        doc = self.get_note(identifier=f"notes/{note_id_or_path}")
+        if doc is None:
+            for cached_doc in self.load_all_notes(folder=FOLDER_NOTES):
+                if cached_doc.id == note_id_or_path or cached_doc.slug == note_id_or_path or Path(cached_doc.relative_path).name == note_id_or_path:
+                    doc = cached_doc
+                    break
+        if doc is None:
+            doc = self.get_note(identifier=note_id_or_path)
+
+        if doc is None:
+            raise NoteNotFoundError(identifier=note_id_or_path)
+
+        src_path = Path(doc.absolute_path)
+        dest_dir = self._config.inbox_path
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        note_slug = doc.slug or generate_slug(text=doc.frontmatter.title)
+        standardized_name = build_filename(
+            timestamp_id=doc.frontmatter.id,
+            slug=note_slug,
+        )
+        dest_path = dest_dir / standardized_name
+
+        if dest_path.exists() and dest_path != src_path:
+            raise DuplicateNoteError(target_path=str(dest_path.name))
+
+        content = src_path.read_text(encoding="utf-8")
+
+        # Step 1: Atomically write to destination
+        atomic_write_text(target_path=dest_path, content=content)
+
+        # Step 2: Remove source if distinct, with rollback of destination on error
+        if src_path != dest_path and src_path.exists():
+            try:
+                src_path.unlink()
+            except Exception:
+                if dest_path.exists():
+                    dest_path.unlink(missing_ok=True)
+                raise
+
+        self.sync_index()
+
+        demoted_doc = self.get_note(identifier=str(dest_path.relative_to(self._config.root_path)))
+        if demoted_doc is None:
+            demoted_doc = parse_note_content(
+                content=content,
+                file_path=dest_path,
+                folder=FOLDER_INBOX,
+            )
+
+        return demoted_doc
 
     def create_canvas(self, payload: CreateCanvasInput) -> tuple[CanvasDocument, str]:
         """Creates a new Obsidian JSON Canvas 1.0 file in maps/."""

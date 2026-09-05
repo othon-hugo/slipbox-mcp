@@ -247,13 +247,27 @@ async def test_promote_note_integrity_validation(mcp_server: Any) -> None:
         name="promote_note",
         arguments={
             "note_id_or_path": "20260601090000",
-            "overwrite": True,
         },
     )
     assert len(promote_res.content) > 0
     text = promote_res.content[0].text
     assert "success" in text
     assert "validation_errors" in text
+
+
+@pytest.mark.asyncio
+async def test_demote_note_tool(mcp_server: Any) -> None:
+    # 20260530121554 is in notes/
+    demote_res = await mcp_server.call_tool(
+        name="demote_note",
+        arguments={
+            "note_id_or_path": "20260530121554",
+        },
+    )
+    assert len(demote_res.content) > 0
+    text = demote_res.content[0].text
+    assert "success" in text
+    assert "inbox/20260530121554.estado.md" in text
 
 
 @pytest.mark.asyncio

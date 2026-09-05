@@ -26,22 +26,24 @@ Do **NOT** use this skill for:
 
 - Generic project file editing outside the Slipbox vault folders (`inbox/`, `notes/`, `maps/`).
 - Managing non-markdown binary assets directly (use standard filesystem tools).
+- Directly modifying or querying the internal SQLite index (`vault/vault.db`) with text tools. The database is synchronized automatically by the MCP server (or via CLI `--sync-db`).
 
 ---
 
 ## MCP Tools Quick Reference
 
-| Tool              | Purpose                                                                     | Key Arguments                                                                                                     |
-| :---------------- | :-------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- |
-| `search_notes`    | Filter notes by text, regex, tag, language, links, or orphan status         | `query`, `tags`, `tag_match_mode`, `language`, `links_to`, `links_from`, `orphans_only`, `folder`, `block_target` |
-| `get_note`        | Retrieve note content & parsed metadata by ID, filename, or path            | `identifier` (e.g. `20260530121554`, `20260530121554.estado.md`, or title)                                        |
-| `create_note`     | Create a new structured note strictly inside `inbox/`                       | `title`, `subtitle`, `body`, `language`, `tags`, `alias`, `link_block` (dict), `glossary_block` (dict)            |
-| `link_notes`      | Connect note to another note or concept placeholder in backmatter block     | `source_id_or_path`, `target_slug_or_id`, `description`, `bidirectional`, `block_type`                            |
-| `unlink_notes`    | Remove a link or concept placeholder from backmatter block                  | `source_id_or_path`, `target_slug_or_id`, `bidirectional`, `block_type`                                           |
-| `promote_note`    | Move fleeting note from `inbox/` to `notes/` with permanent integrity check | `note_id_or_path` (or `identifier`), `overwrite`                                                                  |
-| `create_canvas`   | Create an Obsidian JSON Canvas 1.0 map inside `maps/`                       | `title`, `nodes`, `edges`, `language`, `tags`                                                                     |
-| `list_tags`       | List all unique tags (counts hidden by default)                             | `include_counts` (default `False`)                                                                                |
-| `get_vault_stats` | Global vault statistics (totals, orphans, languages, avg char count)        | _(None)_                                                                                                          |
+| Tool              | Purpose                                                                      | Key Arguments                                                                                                     |
+| :---------------- | :--------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| `search_notes`    | Filter notes by text, regex, tag, language, links, or orphan status          | `query`, `tags`, `tag_match_mode`, `language`, `links_to`, `links_from`, `orphans_only`, `folder`, `block_target` |
+| `get_note`        | Retrieve note content & parsed metadata by ID, filename, or path             | `identifier` (e.g. `20260530121554`, `20260530121554.estado.md`, or title)                                        |
+| `create_note`     | Create a new structured note strictly inside `inbox/`                        | `title`, `subtitle`, `body`, `language`, `tags`, `alias`, `link_block` (dict), `glossary_block` (dict)            |
+| `link_notes`      | Connect note to another note or concept placeholder in backmatter block      | `source_id_or_path`, `target_slug_or_id`, `description`, `bidirectional`, `block_type`                            |
+| `unlink_notes`    | Remove a link or concept placeholder from backmatter block                   | `source_id_or_path`, `target_slug_or_id`, `bidirectional`, `block_type`                                           |
+| `promote_note`    | Move fleeting note from `inbox/` to `notes/` with permanent integrity check  | `note_id_or_path` (or `identifier`)                                                                               |
+| `demote_note`     | Move permanent note from `notes/` back to `inbox/` resetting to draft status | `note_id_or_path` (or `identifier`)                                                                               |
+| `create_canvas`   | Create an Obsidian JSON Canvas 1.0 map inside `maps/`                        | `title`, `nodes`, `edges`, `language`, `tags`                                                                     |
+| `list_tags`       | List all unique tags (counts hidden by default)                              | `include_counts` (default `False`)                                                                                |
+| `get_vault_stats` | Global vault statistics (totals, orphans, languages, avg char count)         | _(None)_                                                                                                          |
 
 ### MCP Resources
 
@@ -152,15 +154,28 @@ Permanent notes represent refined, standalone knowledge that must link to other 
 3. Call `promote_note`:
    ```json
    {
-     "note_id_or_path": "20260530121138",
-     "overwrite": false
+     "note_id_or_path": "20260530121138"
    }
    ```
 4. Verify the returned `validation_errors` is empty.
 
 ---
 
-### 5. Creating Obsidian Canvas Maps (`maps/`)
+### 5. Demoting Permanent Notes to Fleeting Notes (`inbox/`)
+
+When a permanent note in `notes/` requires major rethinking or needs to return to draft/fleeting status:
+
+1. Call `demote_note`:
+   ```json
+   {
+     "note_id_or_path": "20260530121554"
+   }
+   ```
+2. The note is safely moved back to `inbox/` and the SQLite index is synchronized automatically.
+
+---
+
+### 6. Creating Obsidian Canvas Maps (`maps/`)
 
 Use `create_canvas` to visualize knowledge structures, concept maps, or study boards conforming to JSON Canvas 1.0:
 
@@ -203,7 +218,7 @@ Use `create_canvas` to visualize knowledge structures, concept maps, or study bo
 
 ---
 
-### 6. Editing Note Prose
+### 7. Editing Note Prose
 
 Because automated document-wide rewriting tools are dangerous to note integrity, `update_note` is deprecated/removed.
 To edit existing prose:
@@ -246,3 +261,4 @@ To edit existing prose:
 | Attempting to use removed `update_note`        | `update_note` has been removed to protect against destructive LLM overwrites | Edit files directly with editor tools, or use `link_notes` |
 | Promoting without links                        | Permanent notes without connections become unreachable orphans               | Add wikilinks in `link_block` before promoting             |
 | Manually naming canvas or note files           | Breaks monotonic timestamping and slug collision avoidance                   | Use `create_note` and `create_canvas` to handle naming     |
+| Directly modifying `vault/vault.db`            | Bypasses filesystem single-source-of-truth and transaction invariants        | Let MCP sync automatically or run `slipbox-mcp --sync-db`  |
