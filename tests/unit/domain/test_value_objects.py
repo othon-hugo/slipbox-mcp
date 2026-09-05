@@ -4,15 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from slipbox.domain.value_objects import (
-    MonotonicIdGenerator,
-    NoteAbstract,
-    NoteId,
-    Slug,
-    Tag,
-    TimestampDate,
-    Wikilink
-)
+from slipbox.domain.value_objects import MonotonicIdGenerator, NoteAbstract, NoteId, Slug, Tag, TimestampDate, Wikilink
 
 
 def test_note_id_accepts_valid_14_digits() -> None:
@@ -93,10 +85,7 @@ def test_slug_rejects_invalid_formats(invalid_slug: str) -> None:
 
 def test_note_abstract_validates_length_boundaries() -> None:
     # Arrange
-    valid_text = (
-        "Conceito fundamental de pessoa jurídica de direito público dotada de soberania territorial, "
-        "povo e governo autônomo, estruturando as relações de poder."
-    )
+    valid_text = "Conceito fundamental de pessoa jurídica de direito público dotada de soberania territorial, povo e governo autônomo, estruturando as relações de poder."
 
     # Act
     abstract = NoteAbstract(value=valid_text)
