@@ -56,6 +56,16 @@ vault/
 │   └── 20260530121554.estado.md
 ├── maps/                    # Obsidian JSON Canvas 1.0 visual relationship maps
 │   └── teoria-politica.canvas
+├── rules/                   # Zettelkasten rules (or inside .agents/rules/)
+│   ├── slipbox-atomicity.md
+│   ├── slipbox-formatting.md
+│   ├── slipbox-linking.md
+│   └── slipbox-terminology.md
+├── skills/                  # Operational skills (or inside .agents/skills/)
+│   ├── slipbox-notes/
+│   ├── slipbox-mcp/
+│   ├── slipbox-canvas/
+│   └── slipbox-dev/
 └── .slipbox/                # System metadata and cache (gitignored)
     └── vault.db             # Relational SQLite read model (WAL mode)
 ```
@@ -124,13 +134,14 @@ vault/
 
 ### 5. Auditing & Normalization
 
-| Tool                    | Description                                                                           |
-| :---------------------- | :------------------------------------------------------------------------------------ |
-| `audit_note`            | Audits a note against permanent note policy rules and returns actionable diagnostics. |
-| `audit_frontmatter`     | Audits frontmatter schema, titles, abstract boundaries, and tags.                     |
-| `audit_backmatter`      | Audits links block and glossary block density against quality policies.               |
-| `audit_file_references` | Detects broken file references across notes in the vault.                             |
-| `normalize_note`        | Standardizes frontmatter, deduplicates tags and aliases, and formats body whitespace. |
+| Tool                        | Description                                                                                           |
+| :-------------------------- | :---------------------------------------------------------------------------------------------------- |
+| `audit_note`                | Audits a note against permanent note policy rules and returns actionable diagnostics.                 |
+| `audit_frontmatter`         | Audits frontmatter schema, titles, abstract boundaries, and tags.                                     |
+| `audit_backmatter`          | Audits links block and glossary block density against quality policies.                               |
+| `audit_file_references`     | Detects broken file references across notes in the vault.                                             |
+| `normalize_note`            | Standardizes frontmatter, deduplicates tags and aliases, and formats body whitespace.                 |
+| `normalize_vault_filenames` | Normalizes non-conforming note filenames to clean kebab-case and updates references across the vault. |
 
 ### 6. Vault & Canvas
 
@@ -161,41 +172,64 @@ vault/
 
 ```bash
 # Standard stdio transport for MCP clients (e.g. Claude Desktop, Antigravity)
-slipbox-mcp --slipbox-path /path/to/vault
+slipbox-mcp --path /path/to/vault
 
 # SSE network transport
-slipbox-mcp --slipbox-path /path/to/vault --transport sse --host 127.0.0.1 --port 8000
+slipbox-mcp --path /path/to/vault --transport sse --host 127.0.0.1 --port 8000
 ```
 
 ### Rebuilding Read Model Index
 
 ```bash
-slipbox-mcp --slipbox-path /path/to/vault --sync-db
+slipbox-mcp --path /path/to/vault --sync-db
 ```
+
+---
+
+## Agent Skills & Rules
+
+The repository provides built-in agent rules and skills to guide AI assistants, coding agents, and knowledge architects when working with Slipbox vaults or contributing to the codebase.
+
+### Rules (`rules/`)
+
+Standard guidelines and structural constraints enforced across the vault:
+
+- [`rules/slipbox-atomicity.md`](rules/slipbox-atomicity.md): Enforces the "One Note = One Idea" principle and scope confrontation workflows for compound user requests.
+- [`rules/slipbox-formatting.md`](rules/slipbox-formatting.md): Strict textual, YAML frontmatter, and AST structure requirements for all notes.
+- [`rules/slipbox-linking.md`](rules/slipbox-linking.md): Graph integration rules, link discovery standards, annotated wikilink syntax, and zero-orphan policies.
+- [`rules/slipbox-terminology.md`](rules/slipbox-terminology.md): Conceptual precision, analytical neutrality, definition-before-context structure, and domain vocabulary consistency.
+
+### Skills (`skills/`)
+
+Operational workflows and execution playbooks:
+
+- [`skills/slipbox-notes`](skills/slipbox-notes/SKILL.md): Comprehensive workflow for searching, drafting, structuring, linking, and promoting atomic notes in the vault.
+- [`skills/slipbox-mcp`](skills/slipbox-mcp/SKILL.md): Direct reference and execution instructions for the `slipbox-mcp` tools and lifecycle operations.
+- [`skills/slipbox-canvas`](skills/slipbox-canvas/SKILL.md): Design and creation guide for Obsidian Canvas (`maps/*.canvas`) topic maps and visual graphs.
+- [`skills/slipbox-dev`](skills/slipbox-dev/SKILL.md): Developer guide, coding standards, Clean Architecture constraints, and test protocols for developing the MCP server itself.
 
 ---
 
 ## Development & Verification
 
+Common workflows can be run directly via the [`Makefile`](Makefile) or standard `uv` commands:
+
 ```bash
-# Install dependencies
-uv sync --extra dev
+# Install / update dependencies
+make update          # or: uv sync --extra dev
 
-# Run full test suite (92 tests)
-uv run python -m pytest tests/ -v
+# Run all checks (lint, typecheck, test)
+make check
 
-# Run linter
-uv run python -m ruff check .
+# Run full test suite
+make test            # or: uv run python -m pytest tests/ -v
 
-# Check formatting
-uv run python -m ruff format --check .
+# Check linting and formatting
+make lint            # or: uv run isort --check src tests && uv run ruff check src tests
+
+# Auto-format codebase
+make format          # or: uv run isort src tests && uv run ruff format src tests
 
 # Run static type checker
-uv run python -m mypy src tests
+make typecheck       # or: uv run mypy src tests
 ```
-
----
-
-## License
-
-MIT License.
