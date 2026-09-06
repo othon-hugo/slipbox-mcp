@@ -32,43 +32,64 @@ class AddNoteLinkUseCase:
         description: str = "",
         bidirectional: bool = False,
     ) -> ToolResult[NoteDTO]:
-        lookup_id = identifier or source_id
-        if not lookup_id:
-            return ToolResult(
-                success=False,
-                actionable_hint="Either identifier or source_id must be provided.",
-            )
+        note, err = self._resolve_source_note(identifier=identifier, source_id=source_id)
+        if note is None:
+            return ToolResult(success=False, actionable_hint=err)
 
-        try:
-            note = resolve_note_identifier(
-                identifier=lookup_id,
-                repository=self._note_repository,
-            )
-        except ValueError as exc:
-            return ToolResult(success=False, actionable_hint=str(exc))
-
-        # Support target with or without brackets
-        clean_target = target.strip()
-        wikilink_str = clean_target if clean_target.startswith("[[") else f"[[{clean_target}]]"
-        try:
-            parsed_link = Wikilink.parse(raw=wikilink_str)
-        except ValueError as err:
-            return ToolResult(
-                success=False,
-                actionable_hint=f"Invalid target wikilink format: {err}",
-            )
-
-        # Check for duplicate
-        for existing in note.body.link_entries:
-            if existing.target.target == parsed_link.target:
-                return ToolResult(
-                    success=False,
-                    actionable_hint=f"Link target already exists: {parsed_link.target}",
-                )
+        parsed_link, link_err = self._parse_and_validate_link(target=target, note=note)
+        if parsed_link is None:
+            return ToolResult(success=False, actionable_hint=link_err)
 
         new_entry = LinkEntry(target=parsed_link, description=description.strip())
-        updated_links = [*note.body.link_entries, new_entry]
+        updated_note = self._append_link_entry(note=note, entry=new_entry)
 
+        self._save_and_project(note=updated_note)
+
+        if bidirectional:
+            self._create_bidirectional_backlink(source_note=note, target_link=parsed_link)
+
+        return ToolResult(
+            success=True,
+            data=NoteDTO.from_model(note=updated_note),
+        )
+
+    def _resolve_source_note(
+        self, identifier: str | None, source_id: str | None
+    ) -> tuple[Note | None, str | None]:
+        lookup_id = identifier or source_id
+        if not lookup_id:
+            return None, "Either identifier or source_id must be provided."
+        try:
+            return resolve_note_identifier(identifier=lookup_id, repository=self._note_repository), None
+        except ValueError as exc:
+            return None, str(exc)
+
+    def _parse_and_validate_link(self, target: str, note: Note) -> tuple[Wikilink | None, str | None]:
+        try:
+            parsed_link = self._parse_target_link(target=target)
+        except ValueError as err:
+            return None, f"Invalid target wikilink format: {err}"
+
+        if self._has_duplicate_link(entries=note.body.link_entries, target=parsed_link.target):
+            return None, f"Link target already exists: {parsed_link.target}"
+
+        return parsed_link, None
+
+    def _save_and_project(self, note: Note) -> None:
+        self._note_repository.save(note=note)
+        if self._projector is not None:
+            self._projector.project_note(note=note)
+
+    def _parse_target_link(self, target: str) -> Wikilink:
+        clean_target = target.strip()
+        wikilink_str = clean_target if clean_target.startswith("[[") else f"[[{clean_target}]]"
+        return Wikilink.parse(raw=wikilink_str)
+
+    def _has_duplicate_link(self, entries: list[LinkEntry], target: str) -> bool:
+        return any(existing.target.target == target for existing in entries)
+
+    def _append_link_entry(self, note: Note, entry: LinkEntry) -> Note:
+        updated_links = [*note.body.link_entries, entry]
         new_body = NoteBody(
             raw_text=note.body.raw_text,
             h1_title=note.body.h1_title,
@@ -77,56 +98,33 @@ class AddNoteLinkUseCase:
             link_entries=updated_links,
             glossary_entries=note.body.glossary_entries,
         )
-        updated_note = Note(
+        return Note(
             metadata=note.metadata,
             body=new_body,
             slug=note.slug,
             folder=note.folder,
         )
 
-        self._note_repository.save(note=updated_note)
-        if self._projector is not None:
-            self._projector.project_note(note=updated_note)
+    def _create_bidirectional_backlink(self, source_note: Note, target_link: Wikilink) -> None:
+        try:
+            target_note = resolve_note_identifier(
+                identifier=target_link.target,
+                repository=self._note_repository,
+            )
+            backlink_str = f"[[{source_note.metadata.id.value}.{source_note.slug.value}]]"
+            backlink_parsed = Wikilink.parse(raw=backlink_str)
 
-        # Handle bidirectional backlink creation if requested
-        if bidirectional:
-            try:
-                target_note = resolve_note_identifier(
-                    identifier=parsed_link.target,
-                    repository=self._note_repository,
+            if not self._has_duplicate_link(entries=target_note.body.link_entries, target=backlink_parsed.target):
+                backlink_entry = LinkEntry(
+                    target=backlink_parsed,
+                    description=f"backlink from {source_note.metadata.title}",
                 )
-                backlink_str = f"[[{note.metadata.id.value}.{note.slug.value}]]"
-                backlink_parsed = Wikilink.parse(raw=backlink_str)
-                if not any(e.target.target == backlink_parsed.target for e in target_note.body.link_entries):
-                    target_updated_links = [
-                        *target_note.body.link_entries,
-                        LinkEntry(target=backlink_parsed, description=f"backlink from {note.metadata.title}"),
-                    ]
-                    target_body = NoteBody(
-                        raw_text=target_note.body.raw_text,
-                        h1_title=target_note.body.h1_title,
-                        h1_subtitle=target_note.body.h1_subtitle,
-                        prose=target_note.body.prose,
-                        link_entries=target_updated_links,
-                        glossary_entries=target_note.body.glossary_entries,
-                    )
-                    target_updated = Note(
-                        metadata=target_note.metadata,
-                        body=target_body,
-                        slug=target_note.slug,
-                        folder=target_note.folder,
-                    )
-                    self._note_repository.save(note=target_updated)
-                    if self._projector is not None:
-                        self._projector.project_note(note=target_updated)
-            except ValueError:
-                # Target note not yet in vault (placeholder link)
-                pass
-
-        return ToolResult(
-            success=True,
-            data=NoteDTO.from_model(note=updated_note),
-        )
+                target_updated = self._append_link_entry(note=target_note, entry=backlink_entry)
+                self._note_repository.save(note=target_updated)
+                if self._projector is not None:
+                    self._projector.project_note(note=target_updated)
+        except ValueError:
+            pass
 
 
 class RemoveNoteLinkUseCase:
@@ -220,41 +218,61 @@ class AddGlossaryTermUseCase:
         identifier: str | None = None,
         source_id: str | None = None,
     ) -> ToolResult[NoteDTO]:
-        lookup_id = identifier or source_id
-        if not lookup_id:
-            return ToolResult(
-                success=False,
-                actionable_hint="Either identifier or source_id must be provided.",
-            )
+        note, err = self._resolve_target_note(identifier=identifier, source_id=source_id)
+        if note is None:
+            return ToolResult(success=False, actionable_hint=err)
 
-        try:
-            note = resolve_note_identifier(
-                identifier=lookup_id,
-                repository=self._note_repository,
-            )
-        except ValueError as exc:
-            return ToolResult(success=False, actionable_hint=str(exc))
-
-        clean_term = term.strip()
-        wikilink_str = clean_term if clean_term.startswith("[[") else f"[[{clean_term}]]"
-        try:
-            parsed_term = Wikilink.parse(raw=wikilink_str)
-        except ValueError as err:
-            return ToolResult(
-                success=False,
-                actionable_hint=f"Invalid glossary term wikilink: {err}",
-            )
-
-        for existing in note.body.glossary_entries:
-            if existing.term.target == parsed_term.target:
-                return ToolResult(
-                    success=False,
-                    actionable_hint=f"Glossary term already exists: {parsed_term.target}",
-                )
+        parsed_term, term_err = self._parse_and_validate_term(term=term, note=note)
+        if parsed_term is None:
+            return ToolResult(success=False, actionable_hint=term_err)
 
         new_entry = GlossaryEntry(term=parsed_term, definition=definition.strip())
-        updated_glossary = [*note.body.glossary_entries, new_entry]
+        updated_note = self._append_glossary_entry(note=note, entry=new_entry)
 
+        self._save_and_project(note=updated_note)
+
+        return ToolResult(
+            success=True,
+            data=NoteDTO.from_model(note=updated_note),
+        )
+
+    def _resolve_target_note(
+        self, identifier: str | None, source_id: str | None
+    ) -> tuple[Note | None, str | None]:
+        lookup_id = identifier or source_id
+        if not lookup_id:
+            return None, "Either identifier or source_id must be provided."
+        try:
+            return resolve_note_identifier(identifier=lookup_id, repository=self._note_repository), None
+        except ValueError as exc:
+            return None, str(exc)
+
+    def _parse_and_validate_term(self, term: str, note: Note) -> tuple[Wikilink | None, str | None]:
+        try:
+            parsed_term = self._parse_glossary_term(term=term)
+        except ValueError as err:
+            return None, f"Invalid glossary term wikilink: {err}"
+
+        if self._has_duplicate_term(entries=note.body.glossary_entries, target=parsed_term.target):
+            return None, f"Glossary term already exists: {parsed_term.target}"
+
+        return parsed_term, None
+
+    def _save_and_project(self, note: Note) -> None:
+        self._note_repository.save(note=note)
+        if self._projector is not None:
+            self._projector.project_note(note=note)
+
+    def _parse_glossary_term(self, term: str) -> Wikilink:
+        clean_term = term.strip()
+        wikilink_str = clean_term if clean_term.startswith("[[") else f"[[{clean_term}]]"
+        return Wikilink.parse(raw=wikilink_str)
+
+    def _has_duplicate_term(self, entries: list[GlossaryEntry], target: str) -> bool:
+        return any(existing.term.target == target for existing in entries)
+
+    def _append_glossary_entry(self, note: Note, entry: GlossaryEntry) -> Note:
+        updated_glossary = [*note.body.glossary_entries, entry]
         new_body = NoteBody(
             raw_text=note.body.raw_text,
             h1_title=note.body.h1_title,
@@ -263,20 +281,11 @@ class AddGlossaryTermUseCase:
             link_entries=note.body.link_entries,
             glossary_entries=updated_glossary,
         )
-        updated_note = Note(
+        return Note(
             metadata=note.metadata,
             body=new_body,
             slug=note.slug,
             folder=note.folder,
-        )
-
-        self._note_repository.save(note=updated_note)
-        if self._projector is not None:
-            self._projector.project_note(note=updated_note)
-
-        return ToolResult(
-            success=True,
-            data=NoteDTO.from_model(note=updated_note),
         )
 
 

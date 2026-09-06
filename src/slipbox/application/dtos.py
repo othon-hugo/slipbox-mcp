@@ -96,20 +96,26 @@ def resolve_note_identifier(identifier: str, repository: NoteRepository) -> Note
     """Disambiguates a loose identifier (NoteId, path, or slug) into a single Note."""
     clean = identifier.strip().rstrip(".md")
 
-    # 1. Match by 14-digit NoteId
     if len(clean) == 14 and clean.isdigit():
-        note = repository.find_by_id(note_id=NoteId(value=clean))
-        if note:
-            return note
-        raise ValueError(f"Note not found with ID: '{clean}'")
+        return _resolve_by_note_id(note_id_str=clean, repository=repository)
 
-    # 2. Match by relative path
     note = repository.find_by_relative_path(relative_path=identifier)
     if note:
         return note
 
-    # 3. Match by slug (with collision check)
-    slug = Slug(value=clean.split(".")[-1] if "." in clean else clean)
+    return _resolve_by_slug(clean_slug=clean, identifier=identifier, repository=repository)
+
+
+def _resolve_by_note_id(note_id_str: str, repository: NoteRepository) -> Note:
+    note = repository.find_by_id(note_id=NoteId(value=note_id_str))
+    if note:
+        return note
+
+    raise ValueError(f"Note not found with ID: '{note_id_str}'")
+
+
+def _resolve_by_slug(clean_slug: str, identifier: str, repository: NoteRepository) -> Note:
+    slug = Slug(value=clean_slug.split(".")[-1] if "." in clean_slug else clean_slug)
     matches = repository.find_by_slug(slug=slug)
 
     if len(matches) == 1:

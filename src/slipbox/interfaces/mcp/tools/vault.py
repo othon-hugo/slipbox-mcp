@@ -23,7 +23,19 @@ def register_vault_tools(
     projector: SQLiteEventProjector,
 ) -> None:
     """Registers vault-level search, analytics, and sync tools with the MCP server instance."""
+    _register_vault_query_tools(server=server, query_service=query_service)
+    _register_vault_sync_tools(
+        server=server,
+        note_repository=note_repository,
+        canvas_repository=canvas_repository,
+        projector=projector,
+    )
 
+
+def _register_vault_query_tools(
+    server: MCPServer,
+    query_service: SQLiteQueryService,
+) -> None:
     @server.tool()
     def search_notes(
         query: str = "",
@@ -73,6 +85,13 @@ def register_vault_tools(
         )
         return tool_result.model_dump()
 
+
+def _register_vault_sync_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    canvas_repository: CanvasRepository,
+    projector: SQLiteEventProjector,
+) -> None:
     @server.tool()
     def sync_read_model() -> dict[str, Any]:
         """Re-scans filesystem notes and canvases and rebuilds the SQLite read model database."""

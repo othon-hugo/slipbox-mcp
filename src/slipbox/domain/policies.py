@@ -8,7 +8,7 @@ from enum import Enum
 from typing import Any, Final, Protocol
 
 from slipbox.domain.enums import VaultFolder
-from slipbox.domain.models import Note
+from slipbox.domain.models import LinkEntry, Note
 
 MIN_LINKS_DEFAULT: Final[int] = 5
 MIN_GLOSSARY_ITEMS_DEFAULT: Final[int] = 5
@@ -229,20 +229,35 @@ class LinkBlockAnchorsRule:
             )
 
         if context.file_exists_lookup is not None:
-            for entry in links:
-                if entry.target.is_file_reference:
-                    target_slug = entry.target.target
-                    if not context.file_exists_lookup(target_slug):
-                        violations.append(
-                            PolicyViolation(
-                                rule_name=self.rule_name,
-                                field="link_block",
-                                rejected_value=target_slug,
-                                message=f"Conexao no link-block aponta para arquivo inexistente: '{target_slug}'.",
-                                severity=severity,
-                                suggested_action="Corrija a referencia ou crie a nota de destino antes de promover.",
-                            )
-                        )
+            unresolved = self._find_unresolved_link_violations(
+                links=links,
+                file_exists=context.file_exists_lookup,
+                severity=severity,
+            )
+            violations.extend(unresolved)
+
+        return violations
+
+    def _find_unresolved_link_violations(
+        self,
+        links: list[LinkEntry],
+        file_exists: Callable[[str], bool],
+        severity: ViolationSeverity,
+    ) -> list[PolicyViolation]:
+        violations: list[PolicyViolation] = []
+
+        for entry in links:
+            if entry.target.is_file_reference and not file_exists(entry.target.target):
+                violations.append(
+                    PolicyViolation(
+                        rule_name=self.rule_name,
+                        field="link_block",
+                        rejected_value=entry.target.target,
+                        message=f"Conexao no link-block aponta para arquivo inexistente: '{entry.target.target}'.",
+                        severity=severity,
+                        suggested_action="Corrija a referencia ou crie a nota de destino antes de promover.",
+                    )
+                )
 
         return violations
 

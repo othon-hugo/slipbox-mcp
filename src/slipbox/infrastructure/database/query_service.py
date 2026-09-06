@@ -27,6 +27,42 @@ class SQLiteQueryService:
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         """Faceted search across notes using SQL filtering."""
+        where_clause, params = self._build_search_filters(
+            folder=folder,
+            language=language,
+            query=query,
+            is_regex=is_regex,
+            tags=tags,
+            tag_match_mode=tag_match_mode,
+        )
+
+        sql = f"""
+            SELECT id, slug, title, abstract, folder, relative_path, date, language, updated_at
+            FROM notes
+            {where_clause}
+            ORDER BY date DESC
+            LIMIT ? OFFSET ?;
+        """
+        params.extend([limit, offset])
+
+        with self._conn_mgr.get_connection() as conn:
+            rows = conn.execute(sql, tuple(params)).fetchall()
+            results = [dict(row) for row in rows]
+
+        if query and is_regex:
+            return self._filter_by_regex(results=results, query=query)
+
+        return results
+
+    def _build_search_filters(
+        self,
+        folder: FolderScope,
+        language: SupportedLanguage | None,
+        query: str | None,
+        is_regex: bool,
+        tags: list[str] | None,
+        tag_match_mode: str,
+    ) -> tuple[str, list[Any]]:
         conditions: list[str] = []
         params: list[Any] = []
 
@@ -44,48 +80,39 @@ class SQLiteQueryService:
             params.extend([pattern, pattern, pattern])
 
         if tags:
-            tag_placeholders = ", ".join("?" for _ in tags)
-            if tag_match_mode.lower() == "all":
-                conditions.append(
-                    f"""
-                    id IN (
-                        SELECT note_id FROM note_tags
-                        WHERE tag IN ({tag_placeholders})
-                        GROUP BY note_id
-                        HAVING COUNT(DISTINCT tag) = ?
-                    )
-                    """
-                )
-                params.extend(tags)
-                params.append(len(tags))
-            else:
-                conditions.append(f"id IN (SELECT note_id FROM note_tags WHERE tag IN ({tag_placeholders}))")
-                params.extend(tags)
+            tag_sql, tag_params = self._build_tag_condition(tags=tags, mode=tag_match_mode)
+            conditions.append(tag_sql)
+            params.extend(tag_params)
 
         where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-        sql = f"""
-            SELECT id, slug, title, abstract, folder, relative_path, date, language, updated_at
-            FROM notes
-            {where_clause}
-            ORDER BY date DESC
-            LIMIT ? OFFSET ?;
-        """
-        params.extend([limit, offset])
+        return where_clause, params
 
-        with self._conn_mgr.get_connection() as conn:
-            rows = conn.execute(sql, tuple(params)).fetchall()
-            results = [dict(row) for row in rows]
+    def _build_tag_condition(self, tags: list[str], mode: str) -> tuple[str, list[Any]]:
+        placeholders = ", ".join("?" for _ in tags)
 
-        if query and is_regex:
-            compiled = re.compile(query, re.IGNORECASE)
-            filtered = []
-            for item in results:
-                target_str = f"{item['title']} {item.get('abstract', '')} {item['slug']}"
-                if compiled.search(target_str):
-                    filtered.append(item)
-            return filtered
+        if mode.lower() == "all":
+            sql = f"""
+                id IN (
+                    SELECT note_id FROM note_tags
+                    WHERE tag IN ({placeholders})
+                    GROUP BY note_id
+                    HAVING COUNT(DISTINCT tag) = ?
+                )
+            """
+            return sql, [*tags, len(tags)]
 
-        return results
+        return f"id IN (SELECT note_id FROM note_tags WHERE tag IN ({placeholders}))", list(tags)
+
+    def _filter_by_regex(self, results: list[dict[str, Any]], query: str) -> list[dict[str, Any]]:
+        compiled = re.compile(query, re.IGNORECASE)
+        filtered: list[dict[str, Any]] = []
+
+        for item in results:
+            target_str = f"{item['title']} {item.get('abstract', '')} {item['slug']}"
+            if compiled.search(target_str):
+                filtered.append(item)
+
+        return filtered
 
     def get_incoming_connections(self, target_identifier: str) -> list[dict[str, Any]]:
         """Finds all notes that link to the target note."""

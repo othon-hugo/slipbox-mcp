@@ -13,6 +13,7 @@ from slipbox.domain.policies import (
 from slipbox.domain.value_objects import NoteId
 
 if TYPE_CHECKING:
+    from slipbox.domain.models import NoteMetadata
     from slipbox.domain.repositories import NoteRepository
     from slipbox.infrastructure.database.query_service import SQLiteQueryService
 
@@ -103,22 +104,7 @@ class AuditFrontmatterUseCase:
                 actionable_hint=str(exc),
             )
 
-        issues: list[dict[str, str]] = []
-        if not note.metadata.title.strip():
-            issues.append({"field": "title", "issue": "Title cannot be empty."})
-
-        if note.metadata.abstract is None:
-            issues.append({"field": "abstract", "issue": "Abstract is missing."})
-        elif not (100 <= len(note.metadata.abstract.value) <= 300):
-            issues.append(
-                {
-                    "field": "abstract",
-                    "issue": f"Abstract length {len(note.metadata.abstract.value)} is outside 100-300 range.",
-                }
-            )
-
-        if not note.metadata.tags:
-            issues.append({"field": "tags", "issue": "At least one tag is recommended."})
+        issues = self._collect_frontmatter_issues(metadata=note.metadata)
 
         return ToolResult(
             success=True,
@@ -129,6 +115,27 @@ class AuditFrontmatterUseCase:
                 "issues": issues,
             },
         )
+
+    def _collect_frontmatter_issues(self, metadata: NoteMetadata) -> list[dict[str, str]]:
+        issues: list[dict[str, str]] = []
+
+        if not metadata.title.strip():
+            issues.append({"field": "title", "issue": "Title cannot be empty."})
+
+        if metadata.abstract is None:
+            issues.append({"field": "abstract", "issue": "Abstract is missing."})
+        elif not (100 <= len(metadata.abstract.value) <= 300):
+            issues.append(
+                {
+                    "field": "abstract",
+                    "issue": f"Abstract length {len(metadata.abstract.value)} is outside 100-300 range.",
+                }
+            )
+
+        if not metadata.tags:
+            issues.append({"field": "tags", "issue": "At least one tag is recommended."})
+
+        return issues
 
 
 class AuditBackmatterUseCase:

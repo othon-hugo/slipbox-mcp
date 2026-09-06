@@ -126,24 +126,22 @@ class FilesystemNoteRepository:
         """Checks if a target slug or YYYYMMDDHHMMSS.slug exists as a note file."""
         clean_target = target.rstrip(".md")
 
-        for folder in NOTE_FOLDERS:
-            folder_path = self._config.folder_dir(folder=folder)
-            if not folder_path.exists():
-                continue
+        return any(
+            self._folder_contains_target(folder_path=self._config.folder_dir(folder=folder), clean_target=clean_target)
+            for folder in NOTE_FOLDERS
+        )
 
-            # Check direct exact match {target}.md
-            if (folder_path / f"{clean_target}.md").exists():
-                return True
+    def _folder_contains_target(self, folder_path: Path, clean_target: str) -> bool:
+        if not folder_path.exists():
+            return False
 
-            # Check if target is a 14-digit ID
-            if len(clean_target) == 14 and clean_target.isdigit() and any(folder_path.glob(f"{clean_target}.*.md")):
-                return True
+        if (folder_path / f"{clean_target}.md").exists():
+            return True
 
-            # Check if target matches slug pattern
-            if any(folder_path.glob(f"*.{clean_target}.md")):
-                return True
+        if len(clean_target) == 14 and clean_target.isdigit() and any(folder_path.glob(f"{clean_target}.*.md")):
+            return True
 
-        return False
+        return any(folder_path.glob(f"*.{clean_target}.md"))
 
     def list_all(self, folder: VaultFolder | None = None) -> list[Note]:
         """Lists all notes in the specified folder or across all note folders."""

@@ -41,81 +41,19 @@ class CreateCanvasUseCase:
             )
 
         try:
-            canvas_slug = Slug.create(raw=slug) if slug else Slug.create(raw=title)
+            canvas_slug = self._resolve_slug(title=title, slug=slug)
+            parsed_nodes = self._parse_nodes(raw_nodes=nodes)
+            parsed_edges = self._parse_edges(raw_edges=edges)
+            parsed_tags = self._parse_tags(raw_tags=tags)
+            lang_enum = self._resolve_language(language=language)
         except ValueError as err:
-            return ToolResult(
-                success=False,
-                error=f"Invalid canvas slug: {err}",
-            )
+            return ToolResult(success=False, error=str(err))
 
         existing = self._canvas_repository.find_by_slug(slug=canvas_slug)
         if existing is not None:
             return ToolResult(
                 success=False,
                 error=f"Canvas map already exists with slug: {canvas_slug.value}",
-            )
-
-        parsed_nodes: list[CanvasNode] = []
-        if nodes:
-            for n in nodes:
-                node_id = str(n.get("id", ""))
-                node_type = str(n.get("type", "text"))
-                if not node_id:
-                    return ToolResult(
-                        success=False,
-                        error="Canvas node missing required 'id' field.",
-                    )
-                parsed_nodes.append(
-                    CanvasNode(
-                        id=node_id,
-                        type=node_type,
-                        text=n.get("text"),
-                        file=n.get("file"),
-                        x=int(n.get("x", 0)),
-                        y=int(n.get("y", 0)),
-                        width=int(n.get("width", 250)),
-                        height=int(n.get("height", 150)),
-                        color=n.get("color"),
-                    )
-                )
-
-        parsed_edges: list[CanvasEdge] = []
-        if edges:
-            for e in edges:
-                edge_id = str(e.get("id", ""))
-                from_node = str(e.get("from_node", e.get("fromNode", "")))
-                to_node = str(e.get("to_node", e.get("toNode", "")))
-                if not edge_id or not from_node or not to_node:
-                    return ToolResult(
-                        success=False,
-                        error="Canvas edge missing required fields ('id', 'from_node', 'to_node').",
-                    )
-                parsed_edges.append(
-                    CanvasEdge(
-                        id=edge_id,
-                        from_node=from_node,
-                        to_node=to_node,
-                        label=e.get("label"),
-                    )
-                )
-
-        parsed_tags: list[Tag] = []
-        if tags:
-            for t in tags:
-                try:
-                    parsed_tags.append(Tag(value=t.strip()))
-                except ValueError as err:
-                    return ToolResult(
-                        success=False,
-                        error=f"Invalid tag format: {err}",
-                    )
-
-        try:
-            lang_enum = SupportedLanguage(language.lower().strip())
-        except ValueError:
-            return ToolResult(
-                success=False,
-                error=f"Unsupported language: {language}",
             )
 
         canvas = CanvasMap(
@@ -141,3 +79,67 @@ class CreateCanvasUseCase:
                 "edges_count": len(canvas.edges),
             },
         )
+
+    def _resolve_slug(self, title: str, slug: str | None) -> Slug:
+        try:
+            return Slug.create(raw=slug) if slug else Slug.create(raw=title)
+        except ValueError as err:
+            raise ValueError(f"Invalid canvas slug: {err}") from err
+
+    def _parse_nodes(self, raw_nodes: list[dict[str, Any]] | None) -> list[CanvasNode]:
+        if not raw_nodes:
+            return []
+        return [self._parse_single_node(n) for n in raw_nodes]
+
+    def _parse_single_node(self, node_data: dict[str, Any]) -> CanvasNode:
+        node_id = str(node_data.get("id", ""))
+        if not node_id:
+            raise ValueError("Canvas node missing required 'id' field.")
+
+        return CanvasNode(
+            id=node_id,
+            type=str(node_data.get("type", "text")),
+            text=node_data.get("text"),
+            file=node_data.get("file"),
+            x=int(node_data.get("x", 0)),
+            y=int(node_data.get("y", 0)),
+            width=int(node_data.get("width", 250)),
+            height=int(node_data.get("height", 150)),
+            color=node_data.get("color"),
+        )
+
+    def _parse_edges(self, raw_edges: list[dict[str, Any]] | None) -> list[CanvasEdge]:
+        if not raw_edges:
+            return []
+        return [self._parse_single_edge(e) for e in raw_edges]
+
+    def _parse_single_edge(self, edge_data: dict[str, Any]) -> CanvasEdge:
+        edge_id = str(edge_data.get("id", ""))
+        from_node = str(edge_data.get("from_node", edge_data.get("fromNode", "")))
+        to_node = str(edge_data.get("to_node", edge_data.get("toNode", "")))
+        if not edge_id or not from_node or not to_node:
+            raise ValueError("Canvas edge missing required fields ('id', 'from_node', 'to_node').")
+
+        return CanvasEdge(
+            id=edge_id,
+            from_node=from_node,
+            to_node=to_node,
+            label=edge_data.get("label"),
+        )
+
+    def _parse_tags(self, raw_tags: list[str] | None) -> list[Tag]:
+        if not raw_tags:
+            return []
+        parsed: list[Tag] = []
+        for t in raw_tags:
+            try:
+                parsed.append(Tag(value=t.strip()))
+            except ValueError as err:
+                raise ValueError(f"Invalid tag format: {err}") from err
+        return parsed
+
+    def _resolve_language(self, language: str) -> SupportedLanguage:
+        try:
+            return SupportedLanguage(language.lower().strip())
+        except ValueError as err:
+            raise ValueError(f"Unsupported language: {language}") from err

@@ -84,12 +84,18 @@ class MultiFileAtomicContext:
     ) -> None:
         """Rolls back all changes if an exception occurred during the context block."""
         if exc_type is not None:
-            for path, original_content in self._backups.items():
-                try:
-                    if original_content is None:
-                        if path.exists():
-                            path.unlink()
-                    else:
-                        atomic_write(target_path=path, content=original_content)
-                except OSError:
-                    pass
+            self._rollback()
+
+    def _rollback(self) -> None:
+        for path, original_content in self._backups.items():
+            self._restore_backup(path=path, original_content=original_content)
+
+    def _restore_backup(self, path: Path, original_content: str | None) -> None:
+        try:
+            if original_content is None:
+                if path.exists():
+                    path.unlink()
+            else:
+                atomic_write(target_path=path, content=original_content)
+        except OSError:
+            pass

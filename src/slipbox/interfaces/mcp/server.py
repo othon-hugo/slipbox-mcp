@@ -35,11 +35,8 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
     app_config = config or SlipboxConfig.from_env()
     app_config.ensure_vault_structure()
 
-    # 1. Initialize parser and serializer
     parser = AstEngine()
     serializer = AstSerializer()
-
-    # 2. Initialize repositories
     note_repository = FilesystemNoteRepository(
         config=app_config,
         parser=parser,
@@ -47,19 +44,44 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
     )
     canvas_repository = FilesystemCanvasRepository(config=app_config)
 
-    # 3. Initialize database connection and schema
+    projector, query_service = _init_database(app_config=app_config)
+    id_generator = MonotonicIdGenerator()
+
+    server = MCPServer("slipbox-mcp")
+
+    _register_all_tool_suites(
+        server=server,
+        note_repository=note_repository,
+        canvas_repository=canvas_repository,
+        projector=projector,
+        query_service=query_service,
+        id_generator=id_generator,
+    )
+    _register_resources(
+        server=server,
+        note_repository=note_repository,
+        canvas_repository=canvas_repository,
+        query_service=query_service,
+    )
+
+    return server
+
+
+def _init_database(app_config: SlipboxConfig) -> tuple[SQLiteEventProjector, SQLiteQueryService]:
     conn_mgr = DatabaseConnectionManager(db_path=app_config.db_path)
     with conn_mgr.get_connection() as conn:
         initialize_schema(connection=conn)
+    return SQLiteEventProjector(connection_manager=conn_mgr), SQLiteQueryService(connection_manager=conn_mgr)
 
-    projector = SQLiteEventProjector(connection_manager=conn_mgr)
-    query_service = SQLiteQueryService(connection_manager=conn_mgr)
-    id_generator = MonotonicIdGenerator()
 
-    # 4. Instantiate MCP server
-    server = MCPServer("slipbox-mcp")
-
-    # 5. Register all modular tool suites
+def _register_all_tool_suites(
+    server: MCPServer,
+    note_repository: FilesystemNoteRepository,
+    canvas_repository: FilesystemCanvasRepository,
+    projector: SQLiteEventProjector,
+    query_service: SQLiteQueryService,
+    id_generator: MonotonicIdGenerator,
+) -> None:
     register_lifecycle_tools(
         server=server,
         note_repository=note_repository,
@@ -67,41 +89,13 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
         projector=projector,
         id_generator=id_generator,
     )
-    register_update_tools(
-        server=server,
-        note_repository=note_repository,
-        projector=projector,
-    )
-    register_block_tools(
-        server=server,
-        note_repository=note_repository,
-        projector=projector,
-    )
-    register_inspection_tools(
-        server=server,
-        note_repository=note_repository,
-        canvas_repository=canvas_repository,
-    )
-    register_tracing_tools(
-        server=server,
-        note_repository=note_repository,
-        query_service=query_service,
-    )
-    register_audit_tools(
-        server=server,
-        note_repository=note_repository,
-        query_service=query_service,
-    )
-    register_normalization_tools(
-        server=server,
-        note_repository=note_repository,
-        projector=projector,
-    )
-    register_canvas_tools(
-        server=server,
-        canvas_repository=canvas_repository,
-        projector=projector,
-    )
+    register_update_tools(server=server, note_repository=note_repository, projector=projector)
+    register_block_tools(server=server, note_repository=note_repository, projector=projector)
+    register_inspection_tools(server=server, note_repository=note_repository, canvas_repository=canvas_repository)
+    register_tracing_tools(server=server, note_repository=note_repository, query_service=query_service)
+    register_audit_tools(server=server, note_repository=note_repository, query_service=query_service)
+    register_normalization_tools(server=server, note_repository=note_repository, projector=projector)
+    register_canvas_tools(server=server, canvas_repository=canvas_repository, projector=projector)
     register_vault_tools(
         server=server,
         note_repository=note_repository,
@@ -110,19 +104,36 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
         projector=projector,
     )
 
-    # 6. Register MCP resources
+
+def _register_resources(
+    server: MCPServer,
+    note_repository: FilesystemNoteRepository,
+    canvas_repository: FilesystemCanvasRepository,
+    query_service: SQLiteQueryService,
+) -> None:
+    _register_note_resource(server=server, note_repository=note_repository)
+    _register_canvas_resource(server=server, canvas_repository=canvas_repository)
+    _register_vault_resources(server=server, query_service=query_service)
+
+
+def _register_note_resource(
+    server: MCPServer,
+    note_repository: FilesystemNoteRepository,
+) -> None:
     @server.resource("slipbox://notes/{identifier}")
     def note_resource(identifier: str) -> str:
         """Resource endpoint for reading a note by ID, slug, or relative path."""
         try:
-            note = resolve_note_identifier(
-                identifier=identifier,
-                repository=note_repository,
-            )
+            note = resolve_note_identifier(identifier=identifier, repository=note_repository)
             return json.dumps(NoteDTO.from_model(note=note).model_dump(), indent=2)
         except ValueError as exc:
             return json.dumps({"error": str(exc)})
 
+
+def _register_canvas_resource(
+    server: MCPServer,
+    canvas_repository: FilesystemCanvasRepository,
+) -> None:
     @server.resource("slipbox://canvases/{name}")
     def canvas_resource(name: str) -> str:
         """Resource endpoint for reading an Obsidian JSON Canvas map."""
@@ -145,6 +156,11 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
         except ValueError as exc:
             return json.dumps({"error": str(exc)})
 
+
+def _register_vault_resources(
+    server: MCPServer,
+    query_service: SQLiteQueryService,
+) -> None:
     @server.resource("slipbox://vault/health")
     def vault_health_resource() -> str:
         """Resource endpoint for vault health and integrity statistics."""
@@ -154,5 +170,3 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
     def vault_taxonomy_resource() -> str:
         """Resource endpoint for vault tags frequency list."""
         return json.dumps(query_service.inspect_vault_taxonomy(), indent=2)
-
-    return server

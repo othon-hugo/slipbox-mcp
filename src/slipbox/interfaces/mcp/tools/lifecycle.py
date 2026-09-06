@@ -31,27 +31,29 @@ def register_lifecycle_tools(
     id_generator: MonotonicIdGenerator,
 ) -> None:
     """Registers lifecycle tools with the MCP server instance."""
-
-    create_uc = CreateNoteUseCase(
+    _register_creation_and_rename_tools(
+        server=server,
         note_repository=note_repository,
         projector=projector,
         id_generator=id_generator,
     )
-    promote_uc = PromoteNoteUseCase(
+    _register_state_transition_tools(
+        server=server,
         note_repository=note_repository,
         projector=projector,
     )
-    demote_uc = DemoteNoteUseCase(
+
+
+def _register_creation_and_rename_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    projector: SQLiteEventProjector,
+    id_generator: MonotonicIdGenerator,
+) -> None:
+    create_uc = CreateNoteUseCase(
         note_repository=note_repository,
         projector=projector,
-    )
-    archive_uc = ArchiveNoteUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
-    unarchive_uc = UnarchiveNoteUseCase(
-        note_repository=note_repository,
-        projector=projector,
+        id_generator=id_generator,
     )
     rename_uc = RenameNoteSlugUseCase(
         note_repository=note_repository,
@@ -71,24 +73,36 @@ def register_lifecycle_tools(
         glossary_block: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Creates a new fleeting note in inbox/ with an auto-generated monotonic 14-digit ID."""
-        try:
-            lang_enum = SupportedLanguage(language.lower().strip())
-        except ValueError:
-            lang_enum = SupportedLanguage.PT
-
-        dto = CreateNoteDTO(
+        dto = _build_create_note_dto(
             title=title,
             subtitle=subtitle,
             abstract=abstract,
             body=body,
-            language=lang_enum,
-            tags=tags or [],
-            alias=alias or [],
-            link_block=link_block or {},
-            glossary_block=glossary_block or {},
+            language=language,
+            tags=tags,
+            alias=alias,
+            link_block=link_block,
+            glossary_block=glossary_block,
         )
         result = create_uc.execute(dto=dto)
         return result.model_dump()
+
+    @server.tool()
+    def rename_note_slug(identifier: str, new_slug: str) -> dict[str, Any]:
+        """Renames a note file slug and updates all incoming wikilinks and canvas references."""
+        result = rename_uc.execute(identifier=identifier, new_slug=new_slug)
+        return result.model_dump()
+
+
+def _register_state_transition_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    projector: SQLiteEventProjector,
+) -> None:
+    promote_uc = PromoteNoteUseCase(note_repository=note_repository, projector=projector)
+    demote_uc = DemoteNoteUseCase(note_repository=note_repository, projector=projector)
+    archive_uc = ArchiveNoteUseCase(note_repository=note_repository, projector=projector)
+    unarchive_uc = UnarchiveNoteUseCase(note_repository=note_repository, projector=projector)
 
     @server.tool()
     def promote_note(identifier: str) -> dict[str, Any]:
@@ -114,8 +128,33 @@ def register_lifecycle_tools(
         result = unarchive_uc.execute(identifier=identifier)
         return result.model_dump()
 
-    @server.tool()
-    def rename_note_slug(identifier: str, new_slug: str) -> dict[str, Any]:
-        """Renames a note file slug and updates all incoming wikilinks and canvas references."""
-        result = rename_uc.execute(identifier=identifier, new_slug=new_slug)
-        return result.model_dump()
+
+def _parse_language(language: str) -> SupportedLanguage:
+    try:
+        return SupportedLanguage(language.lower().strip())
+    except ValueError:
+        return SupportedLanguage.PT
+
+
+def _build_create_note_dto(
+    title: str,
+    subtitle: str | None,
+    abstract: str | None,
+    body: str,
+    language: str,
+    tags: list[str] | None,
+    alias: list[str] | None,
+    link_block: dict[str, str] | None,
+    glossary_block: dict[str, str] | None,
+) -> CreateNoteDTO:
+    return CreateNoteDTO(
+        title=title,
+        subtitle=subtitle,
+        abstract=abstract,
+        body=body,
+        language=_parse_language(language),
+        tags=tags or [],
+        alias=alias or [],
+        link_block=link_block or {},
+        glossary_block=glossary_block or {},
+    )

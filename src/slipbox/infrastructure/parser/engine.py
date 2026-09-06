@@ -101,71 +101,33 @@ class AstEngine:
         prose_lines: list[str] = []
         link_entries: list[LinkEntry] = []
         glossary_entries: list[GlossaryEntry] = []
-
         current_block: str | None = None
-        h1_found = False
 
         for line in lines:
             stripped = line.strip()
 
-            # Detect H1 heading
-            if not h1_found and stripped.startswith("# "):
-                h1_match = H1_REGEX.match(stripped)
-                if h1_match:
-                    h1_found = True
-                    full_h1 = h1_match.group(1).strip()
-                    if ":" in full_h1:
-                        parts = full_h1.split(":", maxsplit=1)
-                        h1_title = parts[0].strip()
-                        h1_subtitle = parts[1].strip() if len(parts) > 1 else None
-                    else:
-                        h1_title = full_h1
-                        h1_subtitle = None
+            if not h1_title and stripped.startswith("# "):
+                h1_result = self._extract_h1(stripped=stripped)
+                if h1_result:
+                    h1_title, h1_subtitle = h1_result
                     continue
 
-            # Detect block delimiters
-            start_match = BLOCK_START_REGEX.match(stripped)
-            if start_match:
-                current_block = start_match.group(1).lower()
+            new_block, is_delimiter = self._handle_block_delimiter(stripped=stripped, current_block=current_block)
+            if is_delimiter:
+                current_block = new_block
                 continue
 
-            if BLOCK_END_REGEX.match(stripped) and current_block is not None:
-                current_block = None
-                continue
-
-            # Process inside blocks
-            if current_block == "link-block":
-                entry_data = parse_bullet_entry(line=stripped)
-                if entry_data:
-                    target, alias, desc = entry_data
-                    raw_wikilink = f"[[{target}|{alias}]]" if alias else f"[[{target}]]"
-                    link_entries.append(
-                        LinkEntry(
-                            target=Wikilink.parse(raw=raw_wikilink),
-                            description=desc,
-                        )
-                    )
-                continue
-
-            if current_block == "glossary-block":
-                entry_data = parse_bullet_entry(line=stripped)
-                if entry_data:
-                    term, alias, defn = entry_data
-                    raw_wikilink = f"[[{term}|{alias}]]" if alias else f"[[{term}]]"
-                    glossary_entries.append(
-                        GlossaryEntry(
-                            term=Wikilink.parse(raw=raw_wikilink),
-                            definition=defn,
-                        )
-                    )
-                continue
-
-            # Prose lines outside blocks and after H1
-            if h1_found and current_block is None:
-                prose_lines.append(line)
+            self._consume_body_line(
+                line=line,
+                stripped=stripped,
+                current_block=current_block,
+                h1_found=bool(h1_title),
+                link_entries=link_entries,
+                glossary_entries=glossary_entries,
+                prose_lines=prose_lines,
+            )
 
         prose = "\n".join(prose_lines).strip()
-
         return NoteBody(
             raw_text=content.strip(),
             h1_title=h1_title,
@@ -174,3 +136,67 @@ class AstEngine:
             link_entries=link_entries,
             glossary_entries=glossary_entries,
         )
+
+    def _extract_h1(self, stripped: str) -> tuple[str, str | None] | None:
+        h1_match = H1_REGEX.match(stripped)
+        if not h1_match:
+            return None
+
+        full_h1 = h1_match.group(1).strip()
+        if ":" in full_h1:
+            parts = full_h1.split(":", maxsplit=1)
+            return parts[0].strip(), (parts[1].strip() if len(parts) > 1 else None)
+
+        return full_h1, None
+
+    def _handle_block_delimiter(self, stripped: str, current_block: str | None) -> tuple[str | None, bool]:
+        start_match = BLOCK_START_REGEX.match(stripped)
+        if start_match:
+            return start_match.group(1).lower(), True
+
+        if BLOCK_END_REGEX.match(stripped) and current_block is not None:
+            return None, True
+
+        return current_block, False
+
+    def _consume_body_line(
+        self,
+        line: str,
+        stripped: str,
+        current_block: str | None,
+        h1_found: bool,
+        link_entries: list[LinkEntry],
+        glossary_entries: list[GlossaryEntry],
+        prose_lines: list[str],
+    ) -> None:
+        if current_block == "link-block":
+            self._accumulate_link_entry(line=stripped, entries=link_entries)
+        elif current_block == "glossary-block":
+            self._accumulate_glossary_entry(line=stripped, entries=glossary_entries)
+        elif h1_found:
+            prose_lines.append(line)
+
+    def _accumulate_link_entry(self, line: str, entries: list[LinkEntry]) -> None:
+        entry_data = parse_bullet_entry(line=line)
+        if entry_data:
+            target, alias, desc = entry_data
+            raw_wikilink = f"[[{target}|{alias}]]" if alias else f"[[{target}]]"
+            entries.append(
+                LinkEntry(
+                    target=Wikilink.parse(raw=raw_wikilink),
+                    description=desc,
+                )
+            )
+
+    def _accumulate_glossary_entry(self, line: str, entries: list[GlossaryEntry]) -> None:
+        entry_data = parse_bullet_entry(line=line)
+        if entry_data:
+            term, alias, defn = entry_data
+            raw_wikilink = f"[[{term}|{alias}]]" if alias else f"[[{term}]]"
+            entries.append(
+                GlossaryEntry(
+                    term=Wikilink.parse(raw=raw_wikilink),
+                    definition=defn,
+                )
+            )
+

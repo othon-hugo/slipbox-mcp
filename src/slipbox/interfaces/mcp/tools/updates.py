@@ -29,39 +29,19 @@ def register_update_tools(
     projector: SQLiteEventProjector,
 ) -> None:
     """Registers granular update tools with the MCP server instance."""
+    _register_header_update_tools(server=server, note_repository=note_repository, projector=projector)
+    _register_body_update_tools(server=server, note_repository=note_repository, projector=projector)
+    _register_taxonomy_update_tools(server=server, note_repository=note_repository, projector=projector)
 
-    update_title_uc = UpdateTitleUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
-    update_sub_uc = UpdateSubtitleUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
-    update_abs_uc = UpdateAbstractUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
-    update_body_uc = UpdateBodyUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
-    append_body_uc = AppendBodyUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
-    patch_body_uc = PatchBodyPatternUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
-    update_tags_uc = UpdateTagsUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
-    update_aliases_uc = UpdateAliasesUseCase(
-        note_repository=note_repository,
-        projector=projector,
-    )
+
+def _register_header_update_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    projector: SQLiteEventProjector,
+) -> None:
+    update_title_uc = UpdateTitleUseCase(note_repository=note_repository, projector=projector)
+    update_sub_uc = UpdateSubtitleUseCase(note_repository=note_repository, projector=projector)
+    update_abs_uc = UpdateAbstractUseCase(note_repository=note_repository, projector=projector)
 
     @server.tool()
     def update_title(identifier: str, new_title: str) -> dict[str, Any]:
@@ -81,6 +61,16 @@ def register_update_tools(
         result = update_abs_uc.execute(identifier=identifier, new_abstract=new_abstract)
         return result.model_dump()
 
+
+def _register_body_update_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    projector: SQLiteEventProjector,
+) -> None:
+    update_body_uc = UpdateBodyUseCase(note_repository=note_repository, projector=projector)
+    append_body_uc = AppendBodyUseCase(note_repository=note_repository, projector=projector)
+    patch_body_uc = PatchBodyPatternUseCase(note_repository=note_repository, projector=projector)
+
     @server.tool()
     def update_body(identifier: str, new_body: str) -> dict[str, Any]:
         """Replaces the prose section of a note, preserving H1, links, and glossary."""
@@ -98,6 +88,15 @@ def register_update_tools(
         """Replaces text in the note prose matching a regex pattern or literal string."""
         result = patch_body_uc.execute(identifier=identifier, pattern=pattern, replacement=replacement)
         return result.model_dump()
+
+
+def _register_taxonomy_update_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    projector: SQLiteEventProjector,
+) -> None:
+    update_tags_uc = UpdateTagsUseCase(note_repository=note_repository, projector=projector)
+    update_aliases_uc = UpdateAliasesUseCase(note_repository=note_repository, projector=projector)
 
     @server.tool()
     def update_tags(identifier: str, tags: list[str], mode: str = "add") -> dict[str, Any]:
