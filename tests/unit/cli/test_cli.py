@@ -140,3 +140,41 @@ def test_clischema_to_config_env_fallback(monkeypatch: pytest.MonkeyPatch, tmp_p
     schema = CliSchema()
     config = schema.to_config()
     assert config.vault_root == tmp_path.resolve()
+
+
+def test_parser_normalize_filenames_flag(tmp_path: Path) -> None:
+    parser = create_parser()
+    args = parser.parse_args(["-p", str(tmp_path), "--normalize-filenames"])
+    assert args.normalize_filenames is True
+
+
+def test_main_executes_normalize_filenames(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # Arrange vault
+    inbox = tmp_path / "inbox"
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "archive").mkdir()
+    (tmp_path / "maps").mkdir()
+    inbox.mkdir()
+
+    note = inbox / "20260530121915.administração-pública.md"
+    note.write_text(
+        "---\n"
+        'id: "20260530121915"\n'
+        'title: "Administração Pública"\n'
+        'date: "2026-05-30 12:19:15"\n'
+        'language: "pt"\n'
+        "tags: []\n"
+        "alias: []\n"
+        "---\n\n"
+        "# Administração Pública\n\n"
+        "Conteudo de teste.\n",
+        encoding="utf-8",
+    )
+
+    exit_code = main(["-p", str(tmp_path), "--normalize-filenames"])
+    assert exit_code == 0
+
+    captured = capsys.readouterr()
+    assert "Successfully normalized vault: 1 notes renamed" in captured.out
+    assert (inbox / "20260530121915.administracao-publica.md").exists()
+    assert not note.exists()

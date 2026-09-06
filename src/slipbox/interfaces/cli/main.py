@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from slipbox import __version__
+from slipbox.application.services.normalization import NormalizeVaultFilenamesUseCase
 from slipbox.infrastructure.config import SlipboxConfig
 from slipbox.infrastructure.database.connection import DatabaseConnectionManager
 from slipbox.infrastructure.database.projector import SQLiteEventProjector
@@ -65,6 +66,7 @@ class CliSchema(argparse.Namespace):
     host: str
     port: int
     sync_db: bool
+    normalize_filenames: bool
     log_level: str
 
     def __init__(
@@ -76,6 +78,7 @@ class CliSchema(argparse.Namespace):
         host: str = "127.0.0.1",
         port: int = 8000,
         sync_db: bool = False,
+        normalize_filenames: bool = False,
         log_level: str = "INFO",
         **kwargs: object,
     ) -> None:
@@ -86,6 +89,7 @@ class CliSchema(argparse.Namespace):
             host=host,
             port=port,
             sync_db=sync_db,
+            normalize_filenames=normalize_filenames,
             log_level=log_level,
             **kwargs,
         )
@@ -154,6 +158,11 @@ def create_parser() -> SlipboxArgumentParser:
         action="store_true",
         help="Rebuild SQLite read model from vault markdown notes without running the server.",
     )
+    vault_group.add_argument(
+        "--normalize-filenames",
+        action="store_true",
+        help="Normalize non-conforming note filenames to clean kebab-case and update references.",
+    )
 
     server_group = parser.add_argument_group("MCP Server Options")
     server_group.add_argument(
@@ -194,25 +203,48 @@ def main(argv: list[str] | None = None) -> int:
     """Executes the CLI command based on parsed arguments."""
     parser = create_parser()
     args = parser.parse_args(args=argv)
-
     config = args.to_config()
 
-    if args.sync_db:
-        notes_count, canvases_count = sync_database(config=config)
-        sys.stdout.write(f"Successfully synchronized database: {notes_count} notes and {canvases_count} canvases indexed.\n")
-        return 0
+    if args.normalize_filenames:
+        return _handle_normalize_filenames(config=config)
 
+    if args.sync_db:
+        return _handle_sync_db(config=config)
+
+    return _run_server(args=args, config=config)
+
+
+def _handle_normalize_filenames(config: SlipboxConfig) -> int:
+    use_case = NormalizeVaultFilenamesUseCase(config=config)
+    result = use_case.execute()
+    if not result.success:
+        sys.stderr.write(f"Error normalizing filenames: {result.error}\n")
+        return 1
+
+    data = result.data or {}
+    renamed = data.get("renamed_count", 0)
+    canvases = data.get("canvases_updated_count", 0)
+    notes = data.get("notes_updated_count", 0)
+    sys.stdout.write(
+        f"Successfully normalized vault: {renamed} notes renamed, {notes} note wikilinks updated, {canvases} canvases updated.\n"
+    )
+    return _handle_sync_db(config=config)
+
+
+def _handle_sync_db(config: SlipboxConfig) -> int:
+    notes_count, canvases_count = sync_database(config=config)
+    sys.stdout.write(f"Successfully synchronized database: {notes_count} notes and {canvases_count} canvases indexed.\n")
+    return 0
+
+
+def _run_server(args: CliSchema, config: SlipboxConfig) -> int:
     server = create_mcp_server(config=config)
     if args.transport == "stdio":
         server.run(transport="stdio")
     elif args.transport == "sse":
-        server.settings.host = args.host
-        server.settings.port = args.port
-        server.run(transport="sse")
+        server.run(transport="sse", host=args.host, port=args.port)
     elif args.transport == "streamable-http":
-        server.settings.host = args.host
-        server.settings.port = args.port
-        server.run(transport="streamable-http")
+        server.run(transport="streamable-http", host=args.host, port=args.port)
 
     return 0
 

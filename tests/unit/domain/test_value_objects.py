@@ -178,3 +178,12 @@ def test_tag_rejects_invalid_formats(invalid_tag: str) -> None:
     # Arrange & Act & Assert
     with pytest.raises(ValueError, match="Tag must be lowercase kebab-case"):
         Tag(value=invalid_tag)
+
+
+def test_tag_create_normalizes_various_formats() -> None:
+    assert Tag.create("metodologia_cientifica") == Tag(value="metodologia-cientifica")
+    assert Tag.create("Direito") == Tag(value="direito")
+    assert Tag.create("ciências-militares") == Tag(value="ciencias-militares")
+    assert Tag.create("#seguranca") == Tag(value="seguranca")
+    assert Tag.create("None") is None
+    assert Tag.create("") is None

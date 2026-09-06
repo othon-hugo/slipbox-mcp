@@ -39,7 +39,7 @@ packages = ["src/slipbox"]
 [tool.ruff]
 line-length = 240
 target-version = "py311"
-extend-exclude = [".agents", ".legacy"]
+extend-exclude = [".venv", ".agents"]
 
 [tool.ruff.lint]
 select = ["E", "F", "C90"]
@@ -66,5 +66,5 @@ warn_unused_ignores = true
 
 [tool.isort]
 profile = "black"
-line_length = 120
-skip = [".legacy", ".venv", ".agents"]
+line_length = 240
+skip = [".venv", ".agents"]

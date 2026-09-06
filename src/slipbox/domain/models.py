@@ -131,13 +131,16 @@ class CanvasMap:
     edges: list[CanvasEdge] = field(default_factory=list)
     language: SupportedLanguage = SupportedLanguage.PT
     tags: list[Tag] = field(default_factory=list)
+    id: NoteId | None = None
 
     @property
     def filename(self) -> str:
-        """Physical filename: slug.canvas."""
+        """Physical filename: [id.]slug.canvas."""
+        if self.id:
+            return f"{self.id.value}.{self.slug.value}{CANVAS_EXTENSION}"
         return f"{self.slug.value}{CANVAS_EXTENSION}"
 
     @property
     def relative_path(self) -> str:
-        """Normalized relative path: maps/slug.canvas."""
+        """Normalized relative path: maps/filename."""
         return f"{CANVAS_FOLDER}/{self.filename}"

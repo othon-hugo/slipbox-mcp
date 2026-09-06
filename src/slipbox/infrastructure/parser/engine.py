@@ -76,10 +76,12 @@ class AstEngine:
         abstract = NoteAbstract(value=str(abstract_val)) if abstract_val else None
 
         raw_tags = data.get("tags") or []
-        tags = [Tag(value=str(t)) for t in raw_tags]
+        tag_list = raw_tags if isinstance(raw_tags, list) else [raw_tags]
+        tags = [t for raw_t in tag_list if (t := Tag.create(raw=str(raw_t))) is not None]
 
         raw_aliases = data.get("alias") or []
-        aliases = [str(a) for a in raw_aliases]
+        alias_list = raw_aliases if isinstance(raw_aliases, list) else [raw_aliases]
+        aliases = [str(a).strip() for a in alias_list if str(a).strip() and str(a).strip().lower() != "none"]
 
         language = SupportedLanguage(data.get("language", "pt"))
 

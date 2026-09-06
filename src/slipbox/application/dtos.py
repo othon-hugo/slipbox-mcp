@@ -28,6 +28,7 @@ class ToolResult(BaseModel, Generic[T]):
 
     success: bool
     data: T | None = None
+    error: str | None = None
     validation_errors: list[ValidationErrorDetail] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     actionable_hint: str | None = None

@@ -51,6 +51,7 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
 
     _register_all_tool_suites(
         server=server,
+        config=app_config,
         note_repository=note_repository,
         canvas_repository=canvas_repository,
         projector=projector,
@@ -76,6 +77,7 @@ def _init_database(app_config: SlipboxConfig) -> tuple[SQLiteEventProjector, SQL
 
 def _register_all_tool_suites(
     server: MCPServer,
+    config: SlipboxConfig,
     note_repository: FilesystemNoteRepository,
     canvas_repository: FilesystemCanvasRepository,
     projector: SQLiteEventProjector,
@@ -94,7 +96,7 @@ def _register_all_tool_suites(
     register_inspection_tools(server=server, note_repository=note_repository, canvas_repository=canvas_repository)
     register_tracing_tools(server=server, note_repository=note_repository, query_service=query_service)
     register_audit_tools(server=server, note_repository=note_repository, query_service=query_service)
-    register_normalization_tools(server=server, note_repository=note_repository, projector=projector)
+    register_normalization_tools(server=server, config=config, note_repository=note_repository, projector=projector)
     register_canvas_tools(server=server, canvas_repository=canvas_repository, projector=projector)
     register_vault_tools(
         server=server,

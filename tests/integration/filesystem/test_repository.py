@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from slipbox.domain.enums import SupportedLanguage, VaultFolder
@@ -143,3 +144,58 @@ def test_canvas_repository_saves_and_finds_by_slug(empty_vault_dir: Path) -> Non
     assert found.title == "Mapa Conceitual"
     assert len(found.nodes) == 1
     assert len(found.edges) == 1
+
+
+def test_canvas_repository_loads_timestamp_prefixed_canvases(empty_vault_dir: Path) -> None:
+    # Arrange
+    config = SlipboxConfig(vault_root=empty_vault_dir)
+    repo = FilesystemCanvasRepository(config=config)
+    maps_dir = empty_vault_dir / "maps"
+    maps_dir.mkdir(parents=True, exist_ok=True)
+    canvas_file = maps_dir / "20260905171520.pipeline-de-compilacao.canvas"
+    canvas_file.write_text(
+        json.dumps({
+            "nodes": [{"id": "n1", "type": "text", "text": "Pipeline"}],
+            "edges": [],
+        }),
+        encoding="utf-8",
+    )
+
+    # Act
+    canvases = repo.list_all()
+    found = repo.find_by_slug(slug=Slug(value="pipeline-de-compilacao"))
+
+    # Assert
+    assert len(canvases) == 1
+    assert canvases[0].slug.value == "pipeline-de-compilacao"
+    assert found is not None
+    assert found.slug.value == "pipeline-de-compilacao"
+
+
+def test_note_repository_loads_unnormalized_slugs_safely(empty_vault_dir: Path) -> None:
+    # Arrange
+    config = SlipboxConfig(vault_root=empty_vault_dir)
+    repo = FilesystemNoteRepository(config=config, parser=AstEngine(), serializer=AstSerializer())
+    inbox_dir = empty_vault_dir / "inbox"
+    inbox_dir.mkdir(parents=True, exist_ok=True)
+    note_file = inbox_dir / "20260530121915.administração-pública.md"
+    note_file.write_text(
+        "---\n"
+        'id: "20260530121915"\n'
+        'title: "Administração Pública"\n'
+        'date: "2026-05-30 12:19:15"\n'
+        'language: "pt"\n'
+        "tags: []\n"
+        "alias: []\n"
+        "---\n\n"
+        "# Administração Pública\n\n"
+        "Conteúdo em prosa da nota.\n",
+        encoding="utf-8",
+    )
+
+    # Act
+    notes = repo.list_all()
+
+    # Assert
+    assert len(notes) == 1
+    assert notes[0].slug.value == "administracao-publica"

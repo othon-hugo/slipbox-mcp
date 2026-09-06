@@ -77,8 +77,13 @@ class Slug:
 
     @classmethod
     def create(cls, raw: str) -> Slug:
-        """Creates or normalizes a raw string into a Slug."""
-        return cls.from_title(title=raw)
+        """Creates or normalizes a raw string into a Slug, stripping any 14-digit prefix."""
+        clean = raw.strip()
+        if "." in clean:
+            prefix, rest = clean.split(".", 1)
+            if len(prefix) == 14 and prefix.isdigit():
+                clean = rest
+        return cls.from_title(title=clean)
 
     def __str__(self) -> str:
         return self.value
@@ -175,6 +180,21 @@ class Tag:
     def __post_init__(self) -> None:
         if not TAG_PATTERN.match(self.value):
             raise ValueError(f"Tag must be lowercase kebab-case: '{self.value}'")
+
+    @classmethod
+    def create(cls, raw: str) -> Tag | None:
+        """Normalizes and creates a Tag from any raw string, returning None if invalid."""
+        cleaned = str(raw).strip().lstrip("#")
+        if not cleaned or cleaned.lower() == "none":
+            return None
+
+        ascii_text = unidecode(cleaned).lower()
+        kebab = re.sub(r"[\s_]+", "-", ascii_text)
+        kebab = re.sub(r"[^a-z0-9/-]", "", kebab).strip("-")
+        if not kebab or not TAG_PATTERN.match(kebab):
+            return None
+
+        return cls(value=kebab)
 
     def __str__(self) -> str:
         return self.value

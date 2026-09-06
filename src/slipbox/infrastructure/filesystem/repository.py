@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from slipbox.domain.enums import SupportedLanguage, VaultFolder
 from slipbox.domain.models import (
@@ -168,9 +169,9 @@ class FilesystemNoteRepository:
             if "." in name:
                 slug_part = name.split(".", maxsplit=1)[1]
             else:
-                slug_part = Slug.from_title(title=metadata.title).value
+                slug_part = metadata.title
 
-            slug = Slug(value=slug_part)
+            slug = Slug.create(raw=slug_part)
 
             return Note(
                 metadata=metadata,
@@ -225,55 +226,19 @@ class FilesystemCanvasRepository:
         atomic_write(target_path=target_path, content=content)
 
     def find_by_slug(self, slug: Slug) -> CanvasMap | None:
-        """Loads a canvas map from maps/slug.canvas."""
-        target_path = self._config.maps_dir / f"{slug.value}.canvas"
-        if not target_path.exists():
+        """Loads a canvas map from maps/[id.]slug.canvas."""
+        if not self._config.maps_dir.exists():
             return None
 
-        try:
-            content = target_path.read_text(encoding="utf-8")
-            data = json.loads(content)
+        direct_path = self._config.maps_dir / f"{slug.value}.canvas"
+        if direct_path.exists():
+            return self._read_canvas_file(file_path=direct_path, slug=slug)
 
-            meta = data.get("metadata", {})
-            title = meta.get("title", slug.value)
-            language = SupportedLanguage(meta.get("language", "pt"))
-            tags = [Tag(value=t) for t in meta.get("tags", [])]
+        prefixed_matches = list(self._config.maps_dir.glob(f"*.{slug.value}.canvas"))
+        if prefixed_matches:
+            return self._read_canvas_file(file_path=prefixed_matches[0], slug=slug)
 
-            nodes = [
-                CanvasNode(
-                    id=n["id"],
-                    type=n["type"],
-                    text=n.get("text"),
-                    file=n.get("file"),
-                    x=n.get("x", 0),
-                    y=n.get("y", 0),
-                    width=n.get("width", 250),
-                    height=n.get("height", 150),
-                    color=n.get("color"),
-                )
-                for n in data.get("nodes", [])
-            ]
-
-            edges = [
-                CanvasEdge(
-                    id=e["id"],
-                    from_node=e["fromNode"],
-                    to_node=e["toNode"],
-                    label=e.get("label"),
-                )
-                for e in data.get("edges", [])
-            ]
-
-            return CanvasMap(
-                title=title,
-                slug=slug,
-                nodes=nodes,
-                edges=edges,
-                language=language,
-                tags=tags,
-            )
-        except (OSError, ValueError, KeyError, json.JSONDecodeError):
-            return None
+        return None
 
     def list_all(self) -> list[CanvasMap]:
         """Lists all canvas maps stored in maps/."""
@@ -282,9 +247,75 @@ class FilesystemCanvasRepository:
 
         results: list[CanvasMap] = []
         for file_path in self._config.maps_dir.glob("*.canvas"):
-            slug = Slug(value=file_path.stem)
-            canvas = self.find_by_slug(slug=slug)
+            canvas = self._read_canvas_file(file_path=file_path)
             if canvas:
                 results.append(canvas)
 
         return results
+
+    def _extract_canvas_id_and_slug(self, file_path: Path) -> tuple[NoteId | None, Slug]:
+        stem = file_path.stem
+        if "." in stem:
+            prefix, rest = stem.split(".", 1)
+            if len(prefix) == 14 and prefix.isdigit():
+                return NoteId(value=prefix), Slug.create(raw=rest)
+        return None, Slug.create(raw=stem)
+
+    def _read_canvas_file(self, file_path: Path, slug: Slug | None = None) -> CanvasMap | None:
+        try:
+            content = file_path.read_text(encoding="utf-8")
+            data = json.loads(content)
+
+            canvas_id, derived_slug = self._extract_canvas_id_and_slug(file_path=file_path)
+            final_slug = slug or derived_slug
+
+            meta = data.get("metadata", {})
+            title = meta.get("title", final_slug.value)
+            language = SupportedLanguage(meta.get("language", "pt"))
+            raw_tags = meta.get("tags", [])
+            tag_list = raw_tags if isinstance(raw_tags, list) else [raw_tags]
+            tags = [t for raw_t in tag_list if (t := Tag.create(raw=str(raw_t))) is not None]
+
+            nodes = self._parse_canvas_nodes(raw_nodes=data.get("nodes", []))
+            edges = self._parse_canvas_edges(raw_edges=data.get("edges", []))
+
+            return CanvasMap(
+                title=title,
+                slug=final_slug,
+                nodes=nodes,
+                edges=edges,
+                language=language,
+                tags=tags,
+                id=canvas_id,
+            )
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            return None
+
+    def _parse_canvas_nodes(self, raw_nodes: list[dict[str, Any]]) -> list[CanvasNode]:
+        return [
+            CanvasNode(
+                id=n["id"],
+                type=n["type"],
+                text=n.get("text"),
+                file=n.get("file"),
+                x=n.get("x", 0),
+                y=n.get("y", 0),
+                width=n.get("width", 250),
+                height=n.get("height", 150),
+                color=n.get("color"),
+            )
+            for n in raw_nodes
+            if "id" in n and "type" in n
+        ]
+
+    def _parse_canvas_edges(self, raw_edges: list[dict[str, Any]]) -> list[CanvasEdge]:
+        return [
+            CanvasEdge(
+                id=e["id"],
+                from_node=e["fromNode"],
+                to_node=e["toNode"],
+                label=e.get("label"),
+            )
+            for e in raw_edges
+            if "id" in e and "fromNode" in e and "toNode" in e
+        ]
