@@ -18,6 +18,7 @@ Every feature, bugfix, or refactoring in Slipbox MCP must strictly follow the Re
 ## 2. Test Readability Standards (F.I.R.S.T. & AAA)
 
 Every test must be:
+
 - **Fast**: Unit tests must run in milliseconds. No network calls, no disk I/O in domain tests.
 - **Independent**: Tests must not depend on the execution order or side effects of other tests.
 - **Repeatable**: Tests produce identical results in any environment without reliance on wall-clock drift.

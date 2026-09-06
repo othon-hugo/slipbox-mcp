@@ -15,6 +15,7 @@ All document parsing and structural mutations must use a mature CommonMark Abstr
 ## 2. Tokenizer Architecture & Custom Delimiters
 
 Slipbox notes contain specialized domain blocks and syntax:
+
 1. **Frontmatter**: YAML block enclosed in `---` at the very beginning of the file. Parsed into structured metadata via `pyyaml` with strict schema validation.
 2. **Backmatter Blocks**: Obsidian comment delimiters (`%% link-block %%` and `%% glossary-block %%`).
    - Parsed into dedicated AST tokens (`slipbox_block_open`, `slipbox_block_close`).

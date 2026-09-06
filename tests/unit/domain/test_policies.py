@@ -35,7 +35,11 @@ def create_valid_permanent_note(existing_slugs: set[str] | None = None) -> tuple
     metadata = NoteMetadata(
         id=NoteId(value="20260530121554"),
         title="Estado",
-        abstract=NoteAbstract(value=("Conceito fundamental de pessoa jurídica de direito público dotada de soberania territorial, povo e governo autônomo, estruturando as relações de poder.")),
+        abstract=NoteAbstract(
+            value=(
+                "Conceito fundamental de pessoa jurídica de direito público dotada de soberania territorial, povo e governo autônomo, estruturando as relações de poder."
+            )
+        ),
         date=TimestampDate(value="2026-05-30 12:15:54"),
         language=SupportedLanguage.PT,
         tags=[Tag(value="direito-administrativo"), Tag(value="teoria-geral")],
@@ -50,10 +54,16 @@ def create_valid_permanent_note(existing_slugs: set[str] | None = None) -> tuple
         "20260530125000.soberania",
     ]
 
-    link_entries = [LinkEntry(target=Wikilink.parse(raw=f"[[{target}]]"), description=f"Descricao {i}") for i, target in enumerate(valid_targets)]
+    link_entries = [
+        LinkEntry(target=Wikilink.parse(raw=f"[[{target}]]"), description=f"Descricao {i}")
+        for i, target in enumerate(valid_targets)
+    ]
 
     glossary_terms = ["Soberania", "Governo", "Povo", "Territorio", "Finalidade"]
-    glossary_entries = [GlossaryEntry(term=Wikilink.parse(raw=f"[[{term}]]"), definition=f"Definicao conceitual de {term}.") for term in glossary_terms]
+    glossary_entries = [
+        GlossaryEntry(term=Wikilink.parse(raw=f"[[{term}]]"), definition=f"Definicao conceitual de {term}.")
+        for term in glossary_terms
+    ]
 
     body = NoteBody(
         raw_text="# Estado: Conceito e Elementos\n\n" + ("Prosa substancial explicativa sobre o Estado. " * 8),

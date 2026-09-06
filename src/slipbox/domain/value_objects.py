@@ -75,6 +75,11 @@ class Slug:
 
         return cls(value=slugified)
 
+    @classmethod
+    def create(cls, raw: str) -> Slug:
+        """Creates or normalizes a raw string into a Slug."""
+        return cls.from_title(title=raw)
+
     def __str__(self) -> str:
         return self.value
 

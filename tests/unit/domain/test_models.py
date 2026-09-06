@@ -28,7 +28,11 @@ def create_stub_metadata(
     abstract = (
         NoteAbstract(value=abstract_str)
         if abstract_str
-        else NoteAbstract(value=("Conceito fundamental de pessoa jurídica de direito público dotada de soberania territorial, povo e governo autônomo, estruturando as relações de poder."))
+        else NoteAbstract(
+            value=(
+                "Conceito fundamental de pessoa jurídica de direito público dotada de soberania territorial, povo e governo autônomo, estruturando as relações de poder."
+            )
+        )
     )
 
     return NoteMetadata(

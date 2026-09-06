@@ -20,6 +20,7 @@ The codebase is organized into four concentric layers following Clean Architectu
 ```
 
 ### Layer 1: Domain (`src/slipbox/domain/`)
+
 - **Purity**: Zero external dependencies on I/O frameworks, disk, networks, or databases.
 - **Components**:
   - `enums.py`: Strictly typed enumerations (`VaultFolder`, `FolderScope`, `SupportedLanguage`, `FrontmatterField`, `BackmatterBlock`, etc.).
@@ -33,6 +34,7 @@ The codebase is organized into four concentric layers following Clean Architectu
   - No disk I/O (`open()`, `Path.exists()`, `os.remove()`). External existence queries must pass through `PolicyContext.file_exists_lookup`.
 
 ### Layer 2: Application (`src/slipbox/application/`)
+
 - **Role**: Orchestrates domain objects and use cases. Knows what to do, not how to store.
 - **Components**:
   - `dtos.py`: Input/output data transfer objects and `ToolResult[T]`.
@@ -44,6 +46,7 @@ The codebase is organized into four concentric layers following Clean Architectu
   - Never imports from `interfaces`.
 
 ### Layer 3: Infrastructure (`src/slipbox/infrastructure/`)
+
 - **Role**: Concrete adapters for external systems, storage, and file formats.
 - **Components**:
   - `parser/`: AST engine using `markdown-it-py`, custom tokenizers for `%%` blocks and `[[wikilinks]]`, and round-trip serializer.
@@ -55,6 +58,7 @@ The codebase is organized into four concentric layers following Clean Architectu
   - All paths stored in SQLite and wikilinks are strictly normalized relative paths to the vault root. Absolute paths are forbidden and rejected.
 
 ### Layer 4: Interfaces (`src/slipbox/interfaces/`)
+
 - **Role**: Entrypoints and delivery mechanisms for agents and humans.
 - **Components**:
   - `mcp/`: FastMCP server exposing domain-oriented tools and `slipbox://` resources.

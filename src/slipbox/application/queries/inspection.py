@@ -1,0 +1,191 @@
+"""Inspection queries for notes and canvas maps."""
+
+from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING, Any
+
+from slipbox.application.dtos import NoteDTO, ToolResult, resolve_note_identifier
+from slipbox.domain.value_objects import Slug
+
+if TYPE_CHECKING:
+    from slipbox.domain.models import Note
+    from slipbox.domain.repositories import CanvasRepository, NoteRepository
+
+
+class ReadNoteUseCase:
+    """Use case for reading the full contents of a note."""
+
+    def __init__(self, note_repository: NoteRepository) -> None:
+        self._note_repository = note_repository
+
+    def execute(self, identifier: str) -> ToolResult:
+        try:
+            note = resolve_note_identifier(
+                identifier=identifier,
+                repository=self._note_repository,
+            )
+        except ValueError as exc:
+            return ToolResult(
+                success=False,
+                actionable_hint=str(exc),
+            )
+
+        dto = NoteDTO.from_model(note=note)
+        return ToolResult(
+            success=True,
+            data=dto.model_dump(),
+        )
+
+
+class InspectNoteUseCase:
+    """Use case for granular structural inspection of note sections."""
+
+    def __init__(self, note_repository: NoteRepository) -> None:
+        self._note_repository = note_repository
+
+    def execute(
+        self,
+        identifier: str,
+        fields: list[str] | None = None,
+    ) -> ToolResult:
+        try:
+            note = resolve_note_identifier(
+                identifier=identifier,
+                repository=self._note_repository,
+            )
+        except ValueError as exc:
+            return ToolResult(
+                success=False,
+                actionable_hint=str(exc),
+            )
+
+        requested = set(fields) if fields else {"summary"}
+        data = self._collect_inspected_fields(note=note, requested=requested)
+
+        return ToolResult(
+            success=True,
+            data=data,
+        )
+
+    def _collect_inspected_fields(
+        self,
+        note: Note,
+        requested: set[str],
+    ) -> dict[str, Any]:
+        """Gathers the requested structural sections of the note."""
+        data: dict[str, Any] = {}
+
+        field_extractors: dict[str, Any] = {
+            "headings": lambda: self._extract_headings(note=note),
+            "frontmatter": lambda: {
+                "id": note.metadata.id.value,
+                "title": note.metadata.title,
+                "abstract": (note.metadata.abstract.value if note.metadata.abstract else None),
+                "date": note.metadata.date.value,
+                "language": note.metadata.language.value,
+                "tags": [t.value for t in note.metadata.tags],
+                "alias": note.metadata.alias,
+            },
+            "abstract": lambda: note.metadata.abstract.value if note.metadata.abstract else None,
+            "body": lambda: note.body.prose,
+            "prose": lambda: note.body.prose,
+            "raw_text": lambda: note.body.raw_text,
+            "links": lambda: [{"target": e.target.raw, "description": e.description} for e in note.body.link_entries],
+            "link_block": lambda: [
+                {"target": e.target.raw, "description": e.description} for e in note.body.link_entries
+            ],
+            "glossary": lambda: [{"term": e.term.raw, "definition": e.definition} for e in note.body.glossary_entries],
+            "glossary_block": lambda: [
+                {"term": e.term.raw, "definition": e.definition} for e in note.body.glossary_entries
+            ],
+            "backmatter": lambda: {
+                "links": [{"target": e.target.raw, "description": e.description} for e in note.body.link_entries],
+                "glossary": [{"term": e.term.raw, "definition": e.definition} for e in note.body.glossary_entries],
+            },
+            "tags": lambda: [t.value for t in note.metadata.tags],
+            "aliases": lambda: note.metadata.alias,
+            "summary": lambda: {
+                "id": note.metadata.id.value,
+                "slug": note.slug.value,
+                "title": note.metadata.title,
+                "folder": note.folder.value,
+                "relative_path": note.relative_path,
+                "word_count": len(note.body.prose.split()),
+                "links_count": len(note.body.link_entries),
+                "glossary_count": len(note.body.glossary_entries),
+            },
+        }
+
+        for field_name, extractor in field_extractors.items():
+            if field_name in requested:
+                data[field_name] = extractor()
+
+        return data
+
+    def _extract_headings(self, note: Note) -> list[dict[str, Any]]:
+        """Extracts markdown headings from body prose."""
+        headings: list[dict[str, Any]] = []
+        heading_pattern = re.compile(r"^(#{1,6})\s+(.+)$", re.MULTILINE)
+        for match in heading_pattern.finditer(note.body.prose):
+            level = len(match.group(1))
+            title = match.group(2).strip()
+            headings.append({"level": level, "title": title})
+        return headings
+
+
+class ReadCanvasUseCase:
+    """Use case for reading an Obsidian Canvas map."""
+
+    def __init__(self, canvas_repository: CanvasRepository) -> None:
+        self._canvas_repository = canvas_repository
+
+    def execute(self, name: str) -> ToolResult:
+        try:
+            slug = Slug.create(raw=name.removesuffix(".canvas"))
+        except ValueError as err:
+            return ToolResult(
+                success=False,
+                error=f"Invalid canvas identifier: {err}",
+            )
+
+        canvas = self._canvas_repository.find_by_slug(slug=slug)
+        if canvas is None:
+            return ToolResult(
+                success=False,
+                error=f"Canvas not found for slug: {slug.value}",
+            )
+
+        return ToolResult(
+            success=True,
+            data={
+                "slug": canvas.slug.value,
+                "title": canvas.title,
+                "relative_path": canvas.relative_path,
+                "language": canvas.language.value,
+                "tags": [t.value for t in canvas.tags],
+                "nodes": [
+                    {
+                        "id": node.id,
+                        "type": node.type,
+                        "text": node.text,
+                        "file": node.file,
+                        "x": node.x,
+                        "y": node.y,
+                        "width": node.width,
+                        "height": node.height,
+                        "color": node.color,
+                    }
+                    for node in canvas.nodes
+                ],
+                "edges": [
+                    {
+                        "id": edge.id,
+                        "from_node": edge.from_node,
+                        "to_node": edge.to_node,
+                        "label": edge.label,
+                    }
+                    for edge in canvas.edges
+                ],
+            },
+        )
