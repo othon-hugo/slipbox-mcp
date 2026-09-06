@@ -8,6 +8,7 @@ from slipbox.application.commands.canvas import CreateCanvasUseCase
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
+
     from slipbox.domain.repositories import CanvasRepository
     from slipbox.infrastructure.database.projector import SQLiteEventProjector
 

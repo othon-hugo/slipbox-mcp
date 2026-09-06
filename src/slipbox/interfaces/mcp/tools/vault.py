@@ -9,6 +9,7 @@ from slipbox.domain.enums import FolderScope
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
+
     from slipbox.domain.repositories import CanvasRepository, NoteRepository
     from slipbox.infrastructure.database.projector import SQLiteEventProjector
     from slipbox.infrastructure.database.query_service import SQLiteQueryService

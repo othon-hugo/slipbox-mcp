@@ -21,6 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "isort>=5.13.0",
     "mypy>=1.10.0",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
@@ -62,3 +63,8 @@ disallow_untyped_defs = true
 check_untyped_defs = true
 warn_redundant_casts = true
 warn_unused_ignores = true
+
+[tool.isort]
+profile = "black"
+line_length = 120
+skip = [".legacy", ".venv", ".agents"]

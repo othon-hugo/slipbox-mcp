@@ -8,6 +8,7 @@ from slipbox.application.queries.tracing import TraceConnectionsUseCase
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
+
     from slipbox.domain.repositories import NoteRepository
     from slipbox.infrastructure.database.query_service import SQLiteQueryService
 

@@ -17,6 +17,7 @@ from slipbox.domain.enums import SupportedLanguage
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
+
     from slipbox.domain.repositories import CanvasRepository, NoteRepository
     from slipbox.domain.value_objects import MonotonicIdGenerator
     from slipbox.infrastructure.database.projector import SQLiteEventProjector

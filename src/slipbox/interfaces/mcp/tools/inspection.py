@@ -12,6 +12,7 @@ from slipbox.application.queries.inspection import (
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
+
     from slipbox.domain.repositories import CanvasRepository, NoteRepository
 
 

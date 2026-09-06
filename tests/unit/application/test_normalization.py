@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from slipbox.application.services.normalization import NormalizationService
 from slipbox.domain.enums import SupportedLanguage, VaultFolder
 from slipbox.domain.models import Note, NoteBody, NoteMetadata
@@ -12,7 +14,6 @@ from slipbox.domain.value_objects import (
     Tag,
     TimestampDate,
 )
-from pathlib import Path
 
 
 def test_normalization_service_cleans_whitespace_and_formats(tmp_path: Path) -> None:
