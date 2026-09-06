@@ -60,7 +60,7 @@ def _validate_port(value: str) -> int:
 class CliSchema(argparse.Namespace):
     """Schema defining strongly-typed command-line arguments for Slipbox MCP."""
 
-    slipbox_path: Path | None
+    path: Path | None
     transport: str
     host: str
     port: int
@@ -70,6 +70,7 @@ class CliSchema(argparse.Namespace):
     def __init__(
         self,
         *,
+        path: Path | None = None,
         slipbox_path: Path | None = None,
         transport: str = "stdio",
         host: str = "127.0.0.1",
@@ -78,8 +79,9 @@ class CliSchema(argparse.Namespace):
         log_level: str = "INFO",
         **kwargs: object,
     ) -> None:
+        resolved_path = path or slipbox_path
         super().__init__(
-            slipbox_path=slipbox_path,
+            path=resolved_path,
             transport=transport,
             host=host,
             port=port,
@@ -88,10 +90,15 @@ class CliSchema(argparse.Namespace):
             **kwargs,
         )
 
+    @property
+    def slipbox_path(self) -> Path | None:
+        """Backward-compatible alias for path."""
+        return self.path
+
     def to_config(self) -> SlipboxConfig:
-        """Resolves vault root from slipbox_path, environment, or current working directory."""
-        if self.slipbox_path is not None:
-            return SlipboxConfig(vault_root=self.slipbox_path)
+        """Constructs a SlipboxConfig instance from the vault path or environment."""
+        if self.path is not None:
+            return SlipboxConfig(vault_root=self.path)
         return SlipboxConfig.from_env()
 
 
@@ -117,10 +124,9 @@ def create_parser() -> SlipboxArgumentParser:
         description="Slipbox Zettelkasten Model Context Protocol (MCP) Server.",
         epilog=(
             "Examples:\n"
-            "  slipbox-mcp                              # Run stdio MCP server in current directory\n"
-            "  slipbox-mcp -s ~/zettelkasten            # Run stdio MCP server for specific vault\n"
-            "  slipbox-mcp --sync-db                    # Rebuild SQLite read model and exit\n"
-            "  slipbox-mcp -t sse -H 0.0.0.0 -p 8080    # Run SSE MCP server on 0.0.0.0:8080\n"
+            "  slipbox-mcp --path ~/zettelkasten                # Run stdio MCP server for vault\n"
+            "  slipbox-mcp -p ~/zettelkasten --sync-db          # Rebuild SQLite read model and exit\n"
+            "  slipbox-mcp -p ./vault -t sse -H 0.0.0.0 -P 8080 # Run SSE MCP server on port 8080\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -133,12 +139,15 @@ def create_parser() -> SlipboxArgumentParser:
 
     vault_group = parser.add_argument_group("Vault & Storage Options")
     vault_group.add_argument(
+        "-p",
         "-s",
+        "--path",
         "--slipbox-path",
         type=Path,
-        default=None,
-        metavar="PATH",
-        help="Path to the root of the slipbox vault directory (default: SLIPBOX_PATH env var or current directory).",
+        required=True,
+        dest="path",
+        metavar="VAULT_PATH",
+        help="Path to the root directory of the slipbox vault.",
     )
     vault_group.add_argument(
         "--sync-db",
@@ -162,7 +171,7 @@ def create_parser() -> SlipboxArgumentParser:
         help="Host address to bind for network transports (default: %(default)s).",
     )
     server_group.add_argument(
-        "-p",
+        "-P",
         "--port",
         type=_validate_port,
         default=8000,

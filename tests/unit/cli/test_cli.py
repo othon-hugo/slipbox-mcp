@@ -19,31 +19,39 @@ from slipbox.interfaces.cli.main import (
 )
 
 
-def test_parser_defaults() -> None:
+def test_parser_defaults(tmp_path: Path) -> None:
     parser = create_parser()
-    args = parser.parse_args([])
-    assert args.slipbox_path is None
+    args = parser.parse_args(["--path", str(tmp_path)])
+    assert args.path == tmp_path
+    assert args.slipbox_path == tmp_path
     assert args.transport == "stdio"
     assert args.host == "127.0.0.1"
     assert args.port == 8000
     assert args.sync_db is False
 
 
+def test_parser_missing_required_path_raises_error() -> None:
+    parser = create_parser()
+    with pytest.raises(SystemExit):
+        parser.parse_args([])
+
+
 def test_parser_custom_arguments(tmp_path: Path) -> None:
     parser = create_parser()
     args = parser.parse_args(
         [
-            "--slipbox-path",
+            "--path",
             str(tmp_path),
             "--transport",
             "sse",
             "--host",
             "0.0.0.0",
-            "--port",
+            "-P",
             "9000",
             "--sync-db",
         ]
     )
+    assert args.path == tmp_path
     assert args.slipbox_path == tmp_path
     assert args.transport == "sse"
     assert args.host == "0.0.0.0"
@@ -73,17 +81,18 @@ def test_cli_main_sync_db_execution(tmp_path: Path) -> None:
     output_buffer = io.StringIO()
 
     with patch("sys.stdout", output_buffer):
-        exit_code = main(["--slipbox-path", str(vault_dir), "--sync-db"])
+        exit_code = main(["--path", str(vault_dir), "--sync-db"])
 
     assert exit_code == 0
     assert "Successfully synchronized database" in output_buffer.getvalue()
 
 
-def test_parser_returns_typed_clischema() -> None:
+def test_parser_returns_typed_clischema(tmp_path: Path) -> None:
     parser = create_parser()
     assert isinstance(parser, SlipboxArgumentParser)
-    args = parser.parse_args([])
+    args = parser.parse_args(["--path", str(tmp_path)])
     assert isinstance(args, CliSchema)
+    assert args.path == tmp_path
     assert args.log_level == "INFO"
 
 
@@ -91,18 +100,19 @@ def test_parser_shorthand_arguments(tmp_path: Path) -> None:
     parser = create_parser()
     args = parser.parse_args(
         [
-            "-s",
+            "-p",
             str(tmp_path),
             "-t",
             "streamable-http",
             "-H",
             "0.0.0.0",
-            "-p",
+            "-P",
             "8888",
             "--log-level",
             "DEBUG",
         ]
     )
+    assert args.path == tmp_path
     assert args.slipbox_path == tmp_path
     assert args.transport == "streamable-http"
     assert args.host == "0.0.0.0"
@@ -110,17 +120,17 @@ def test_parser_shorthand_arguments(tmp_path: Path) -> None:
     assert args.log_level == "DEBUG"
 
 
-def test_parser_invalid_port_raises_error() -> None:
+def test_parser_invalid_port_raises_error(tmp_path: Path) -> None:
     parser = create_parser()
     with pytest.raises(SystemExit):
-        parser.parse_args(["--port", "70000"])
+        parser.parse_args(["--path", str(tmp_path), "--port", "70000"])
 
     with pytest.raises(SystemExit):
-        parser.parse_args(["--port", "not-a-number"])
+        parser.parse_args(["--path", str(tmp_path), "--port", "not-a-number"])
 
 
 def test_clischema_to_config(tmp_path: Path) -> None:
-    schema = CliSchema(slipbox_path=tmp_path)
+    schema = CliSchema(path=tmp_path)
     config = schema.to_config()
     assert config.vault_root == tmp_path.resolve()
 

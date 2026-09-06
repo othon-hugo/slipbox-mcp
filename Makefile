@@ -22,10 +22,10 @@ typecheck:
 check: lint typecheck test
 
 run:
-	uv run slipbox-mcp
+	uv run slipbox-mcp --path .
 
 sync:
-	uv run slipbox-mcp --sync-db
+	uv run slipbox-mcp --path . --sync-db
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
