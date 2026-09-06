@@ -14,7 +14,7 @@ lint:
 
 format:
 	uv run isort src tests
-	uv run ruff format .
+	uv run ruff format src tests
 
 typecheck:
 	uv run mypy src tests
