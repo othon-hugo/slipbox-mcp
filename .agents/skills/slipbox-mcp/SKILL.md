@@ -42,76 +42,76 @@ Do **NOT** use this skill for:
 
 ### 1. Lifecycle Operations
 
-| Tool | Purpose | Key Arguments |
-| :--- | :--- | :--- |
-| `create_note` | Creates a new fleeting note in `inbox/` with monotonic ID | `title`, `subtitle`, `abstract`, `body`, `language`, `tags`, `alias`, `link_block`, `glossary_block` |
-| `promote_note` | Moves note from `inbox/` to `notes/` after full policy check | `identifier` (14-digit ID, slug, or relative path) |
-| `demote_note` | Moves note from `notes/` back to `inbox/` for revision | `identifier` |
-| `archive_note` | Moves note from `inbox/` or `notes/` to `archive/` | `identifier` |
-| `unarchive_note` | Restores archived note strictly to `inbox/` for review | `identifier` |
-| `rename_note_slug` | Renames note filename slug, updating references across vault | `identifier`, `new_slug` |
+| Tool               | Purpose                                                      | Key Arguments                                                                                        |
+| :----------------- | :----------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
+| `create_note`      | Creates a new fleeting note in `inbox/` with monotonic ID    | `title`, `subtitle`, `abstract`, `body`, `language`, `tags`, `alias`, `link_block`, `glossary_block` |
+| `promote_note`     | Moves note from `inbox/` to `notes/` after full policy check | `identifier` (14-digit ID, slug, or relative path)                                                   |
+| `demote_note`      | Moves note from `notes/` back to `inbox/` for revision       | `identifier`                                                                                         |
+| `archive_note`     | Moves note from `inbox/` or `notes/` to `archive/`           | `identifier`                                                                                         |
+| `unarchive_note`   | Restores archived note strictly to `inbox/` for review       | `identifier`                                                                                         |
+| `rename_note_slug` | Renames note filename slug, updating references across vault | `identifier`, `new_slug`                                                                             |
 
 ### 2. Granular Updates
 
-| Tool | Purpose | Key Arguments |
-| :--- | :--- | :--- |
-| `update_title` | Updates frontmatter title and H1 without changing slug | `identifier`, `new_title` |
-| `update_subtitle` | Updates or removes H1 subtitle | `identifier`, `new_subtitle` |
-| `update_abstract` | Updates abstract with 100-300 character boundary validation | `identifier`, `new_abstract` |
-| `update_body` | Replaces note body prose preserving H1 and backmatter | `identifier`, `new_body` |
-| `append_body` | Appends text to end of prose section | `identifier`, `text_to_append` |
-| `patch_body_pattern` | Regex search-and-replace within body prose | `identifier`, `pattern`, `replacement` |
-| `update_tags` | Modifies tags (`add`, `remove`, `replace`) | `identifier`, `tags`, `mode` |
-| `update_aliases` | Modifies aliases (`add`, `remove`, `replace`) | `identifier`, `aliases`, `mode` |
+| Tool                 | Purpose                                                     | Key Arguments                          |
+| :------------------- | :---------------------------------------------------------- | :------------------------------------- |
+| `update_title`       | Updates frontmatter title and H1 without changing slug      | `identifier`, `new_title`              |
+| `update_subtitle`    | Updates or removes H1 subtitle                              | `identifier`, `new_subtitle`           |
+| `update_abstract`    | Updates abstract with 100-300 character boundary validation | `identifier`, `new_abstract`           |
+| `update_body`        | Replaces note body prose preserving H1 and backmatter       | `identifier`, `new_body`               |
+| `append_body`        | Appends text to end of prose section                        | `identifier`, `text_to_append`         |
+| `patch_body_pattern` | Regex search-and-replace within body prose                  | `identifier`, `pattern`, `replacement` |
+| `update_tags`        | Modifies tags (`add`, `remove`, `replace`)                  | `identifier`, `tags`, `mode`           |
+| `update_aliases`     | Modifies aliases (`add`, `remove`, `replace`)               | `identifier`, `aliases`, `mode`        |
 
 ### 3. Block-Level Management
 
-| Tool | Purpose | Key Arguments |
-| :--- | :--- | :--- |
-| `add_note_link` | Appends a wikilink to the note's Links section | `identifier`, `target`, `description`, `bidirectional` |
-| `remove_note_link` | Removes a wikilink from the note's Links section | `identifier`, `target`, `bidirectional` |
-| `add_glossary_term` | Adds a conceptual term and definition to Glossary section | `identifier`, `term`, `definition` |
-| `remove_glossary_term` | Removes a conceptual term from Glossary section | `identifier`, `term` |
+| Tool                   | Purpose                                                   | Key Arguments                                          |
+| :--------------------- | :-------------------------------------------------------- | :----------------------------------------------------- |
+| `add_note_link`        | Appends a wikilink to the note's Links section            | `identifier`, `target`, `description`, `bidirectional` |
+| `remove_note_link`     | Removes a wikilink from the note's Links section          | `identifier`, `target`, `bidirectional`                |
+| `add_glossary_term`    | Adds a conceptual term and definition to Glossary section | `identifier`, `term`, `definition`                     |
+| `remove_glossary_term` | Removes a conceptual term from Glossary section           | `identifier`, `term`                                   |
 
 ### 4. Inspection & Graph Tracing
 
-| Tool | Purpose | Key Arguments |
-| :--- | :--- | :--- |
-| `read_note` | Returns complete parsed note DTO | `identifier` |
-| `inspect_note` | Granular structural inspection of requested fields | `identifier`, `fields` (`["headings", "frontmatter", "abstract", "body", "links", "glossary", "summary"]`) |
-| `read_canvas` | Reads Obsidian JSON Canvas map | `name` |
-| `trace_connections` | Traces incoming backlinks, forward links, and canvas references | `identifier` |
+| Tool                | Purpose                                                         | Key Arguments                                                                                              |
+| :------------------ | :-------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
+| `read_note`         | Returns complete parsed note DTO                                | `identifier`                                                                                               |
+| `inspect_note`      | Granular structural inspection of requested fields              | `identifier`, `fields` (`["headings", "frontmatter", "abstract", "body", "links", "glossary", "summary"]`) |
+| `read_canvas`       | Reads Obsidian JSON Canvas map                                  | `name`                                                                                                     |
+| `trace_connections` | Traces incoming backlinks, forward links, and canvas references | `identifier`                                                                                               |
 
 ### 5. Auditing & Normalization
 
-| Tool | Purpose | Key Arguments |
-| :--- | :--- | :--- |
-| `audit_note` | Audits note against PermanentNotePolicy specifications | `identifier` |
-| `audit_frontmatter` | Validates frontmatter fields, titles, and abstract | `identifier` |
-| `audit_backmatter` | Validates link and glossary block density | `identifier` |
-| `audit_file_references` | Identifies broken or unresolved file references | `folder` (`all`, `inbox`, `notes`, `archive`) |
-| `normalize_note` | Standardizes whitespace, frontmatter, and AST structure | `identifier` |
+| Tool                    | Purpose                                                 | Key Arguments                                 |
+| :---------------------- | :------------------------------------------------------ | :-------------------------------------------- |
+| `audit_note`            | Audits note against PermanentNotePolicy specifications  | `identifier`                                  |
+| `audit_frontmatter`     | Validates frontmatter fields, titles, and abstract      | `identifier`                                  |
+| `audit_backmatter`      | Validates link and glossary block density               | `identifier`                                  |
+| `audit_file_references` | Identifies broken or unresolved file references         | `folder` (`all`, `inbox`, `notes`, `archive`) |
+| `normalize_note`        | Standardizes whitespace, frontmatter, and AST structure | `identifier`                                  |
 
 ### 6. Vault & Canvas
 
-| Tool | Purpose | Key Arguments |
-| :--- | :--- | :--- |
-| `search_notes` | Faceted search across notes using SQLite read model | `query`, `folder`, `tags`, `is_regex`, `limit`, `offset` |
-| `inspect_vault_health` | Global metrics on notes, folders, links, and orphans | _(None)_ |
-| `inspect_vault_taxonomy` | Tag usage frequencies across the vault | _(None)_ |
-| `sync_read_model` | Rebuilds SQLite read model from filesystem aggregates | _(None)_ |
-| `create_canvas` | Creates Obsidian JSON Canvas map in `maps/` | `title`, `slug`, `nodes`, `edges`, `tags`, `language` |
+| Tool                     | Purpose                                               | Key Arguments                                            |
+| :----------------------- | :---------------------------------------------------- | :------------------------------------------------------- |
+| `search_notes`           | Faceted search across notes using SQLite read model   | `query`, `folder`, `tags`, `is_regex`, `limit`, `offset` |
+| `inspect_vault_health`   | Global metrics on notes, folders, links, and orphans  | _(None)_                                                 |
+| `inspect_vault_taxonomy` | Tag usage frequencies across the vault                | _(None)_                                                 |
+| `sync_read_model`        | Rebuilds SQLite read model from filesystem aggregates | _(None)_                                                 |
+| `create_canvas`          | Creates Obsidian JSON Canvas map in `maps/`           | `title`, `slug`, `nodes`, `edges`, `tags`, `language`    |
 
 ---
 
 ## MCP Resources
 
-| URI | Content |
-| :--- | :--- |
-| `slipbox://notes/{identifier}` | JSON representation of a note by ID, slug, or path |
-| `slipbox://canvases/{name}` | JSON structure of an Obsidian Canvas map |
-| `slipbox://vault/health` | Real-time aggregate health metrics and orphan counts |
-| `slipbox://vault/taxonomy` | Frequency-ordered list of all vault tags |
+| URI                            | Content                                              |
+| :----------------------------- | :--------------------------------------------------- |
+| `slipbox://notes/{identifier}` | JSON representation of a note by ID, slug, or path   |
+| `slipbox://canvases/{name}`    | JSON structure of an Obsidian Canvas map             |
+| `slipbox://vault/health`       | Real-time aggregate health metrics and orphan counts |
+| `slipbox://vault/taxonomy`     | Frequency-ordered list of all vault tags             |
 
 ---
 
