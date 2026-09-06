@@ -1,4 +1,4 @@
-.PHONY: all install test lint format typecheck check run sync clean isort
+.PHONY: all install test lint format typecheck check run sync clean
 
 all: check
 
@@ -8,14 +8,12 @@ install:
 test:
 	uv run python -m pytest tests/ -v
 
-isort:
-	uv run isort src tests
-
 lint:
 	uv run isort --check src tests
 	uv run ruff check .
 
-format: isort
+format:
+	uv run isort src tests
 	uv run ruff format .
 
 typecheck:
