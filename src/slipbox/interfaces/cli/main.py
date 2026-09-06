@@ -46,11 +46,83 @@ def sync_database(config: SlipboxConfig) -> tuple[int, int]:
     return len(notes), len(canvases)
 
 
-def create_parser() -> argparse.ArgumentParser:
-    """Configures the command-line argument parser."""
-    parser = argparse.ArgumentParser(
+def _validate_port(value: str) -> int:
+    """Validates that the provided port is a valid TCP port number between 1 and 65535."""
+    try:
+        port = int(value)
+        if not (1 <= port <= 65535):
+            raise ValueError()
+        return port
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"Invalid port: {value!r}. Port must be an integer between 1 and 65535.")
+
+
+class CliSchema(argparse.Namespace):
+    """Schema defining strongly-typed command-line arguments for Slipbox MCP."""
+
+    slipbox_path: Path | None
+    transport: str
+    host: str
+    port: int
+    sync_db: bool
+    log_level: str
+
+    def __init__(
+        self,
+        *,
+        slipbox_path: Path | None = None,
+        transport: str = "stdio",
+        host: str = "127.0.0.1",
+        port: int = 8000,
+        sync_db: bool = False,
+        log_level: str = "INFO",
+        **kwargs: object,
+    ) -> None:
+        super().__init__(
+            slipbox_path=slipbox_path,
+            transport=transport,
+            host=host,
+            port=port,
+            sync_db=sync_db,
+            log_level=log_level,
+            **kwargs,
+        )
+
+    def to_config(self) -> SlipboxConfig:
+        """Resolves vault root from slipbox_path, environment, or current working directory."""
+        if self.slipbox_path is not None:
+            return SlipboxConfig(vault_root=self.slipbox_path)
+        return SlipboxConfig.from_env()
+
+
+class SlipboxArgumentParser(argparse.ArgumentParser):
+    """Custom ArgumentParser for Slipbox MCP that parses into a typed CliSchema."""
+
+    def parse_args(  # type: ignore[override]
+        self,
+        args: list[str] | None = None,
+        namespace: argparse.Namespace | None = None,
+    ) -> CliSchema:
+        target = namespace if namespace is not None else CliSchema()
+        return super().parse_args(args=args, namespace=target)  # type: ignore[return-value]
+
+
+CliParserSchema = SlipboxArgumentParser
+
+
+def create_parser() -> SlipboxArgumentParser:
+    """Configures the command-line argument parser schema with grouped options and validation."""
+    parser = SlipboxArgumentParser(
         prog="slipbox-mcp",
         description="Slipbox Zettelkasten Model Context Protocol (MCP) Server.",
+        epilog=(
+            "Examples:\n"
+            "  slipbox-mcp                              # Run stdio MCP server in current directory\n"
+            "  slipbox-mcp -s ~/zettelkasten            # Run stdio MCP server for specific vault\n"
+            "  slipbox-mcp --sync-db                    # Rebuild SQLite read model and exit\n"
+            "  slipbox-mcp -t sse -H 0.0.0.0 -p 8080    # Run SSE MCP server on 0.0.0.0:8080\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "-v",
@@ -58,34 +130,54 @@ def create_parser() -> argparse.ArgumentParser:
         action="version",
         version=f"%(prog)s {__version__}",
     )
-    parser.add_argument(
+
+    vault_group = parser.add_argument_group("Vault & Storage Options")
+    vault_group.add_argument(
+        "-s",
         "--slipbox-path",
         type=Path,
         default=None,
-        help="Path to the root of the slipbox vault directory.",
+        metavar="PATH",
+        help="Path to the root of the slipbox vault directory (default: SLIPBOX_PATH env var or current directory).",
     )
-    parser.add_argument(
-        "--transport",
-        choices=["stdio", "sse", "streamable-http"],
-        default="stdio",
-        help="Transport protocol to use for the MCP server (default: stdio).",
-    )
-    parser.add_argument(
-        "--host",
-        default="127.0.0.1",
-        help="Host address to bind for network transports (default: 127.0.0.1).",
-    )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=8000,
-        help="Port number to bind for network transports (default: 8000).",
-    )
-    parser.add_argument(
+    vault_group.add_argument(
         "--sync-db",
         action="store_true",
         help="Rebuild SQLite read model from vault markdown notes without running the server.",
     )
+
+    server_group = parser.add_argument_group("MCP Server Options")
+    server_group.add_argument(
+        "-t",
+        "--transport",
+        choices=["stdio", "sse", "streamable-http"],
+        default="stdio",
+        help="Transport protocol to use for the MCP server (default: %(default)s).",
+    )
+    server_group.add_argument(
+        "-H",
+        "--host",
+        default="127.0.0.1",
+        metavar="HOST",
+        help="Host address to bind for network transports (default: %(default)s).",
+    )
+    server_group.add_argument(
+        "-p",
+        "--port",
+        type=_validate_port,
+        default=8000,
+        metavar="PORT",
+        help="Port number to bind for network transports (1-65535, default: %(default)s).",
+    )
+
+    logging_group = parser.add_argument_group("Logging & Diagnostics Options")
+    logging_group.add_argument(
+        "--log-level",
+        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+        default="INFO",
+        help="Set the logging level (default: %(default)s).",
+    )
+
     return parser
 
 
@@ -94,8 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = create_parser()
     args = parser.parse_args(args=argv)
 
-    vault_root = args.slipbox_path or Path.cwd()
-    config = SlipboxConfig(vault_root=vault_root)
+    config = args.to_config()
 
     if args.sync_db:
         notes_count, canvases_count = sync_database(config=config)

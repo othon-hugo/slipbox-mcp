@@ -10,7 +10,13 @@ import pytest
 
 from slipbox import __version__
 from slipbox.infrastructure.config import SlipboxConfig
-from slipbox.interfaces.cli.main import create_parser, main, sync_database
+from slipbox.interfaces.cli.main import (
+    CliSchema,
+    SlipboxArgumentParser,
+    create_parser,
+    main,
+    sync_database,
+)
 
 
 def test_parser_defaults() -> None:
@@ -71,3 +77,56 @@ def test_cli_main_sync_db_execution(tmp_path: Path) -> None:
 
     assert exit_code == 0
     assert "Successfully synchronized database" in output_buffer.getvalue()
+
+
+def test_parser_returns_typed_clischema() -> None:
+    parser = create_parser()
+    assert isinstance(parser, SlipboxArgumentParser)
+    args = parser.parse_args([])
+    assert isinstance(args, CliSchema)
+    assert args.log_level == "INFO"
+
+
+def test_parser_shorthand_arguments(tmp_path: Path) -> None:
+    parser = create_parser()
+    args = parser.parse_args(
+        [
+            "-s",
+            str(tmp_path),
+            "-t",
+            "streamable-http",
+            "-H",
+            "0.0.0.0",
+            "-p",
+            "8888",
+            "--log-level",
+            "DEBUG",
+        ]
+    )
+    assert args.slipbox_path == tmp_path
+    assert args.transport == "streamable-http"
+    assert args.host == "0.0.0.0"
+    assert args.port == 8888
+    assert args.log_level == "DEBUG"
+
+
+def test_parser_invalid_port_raises_error() -> None:
+    parser = create_parser()
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--port", "70000"])
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--port", "not-a-number"])
+
+
+def test_clischema_to_config(tmp_path: Path) -> None:
+    schema = CliSchema(slipbox_path=tmp_path)
+    config = schema.to_config()
+    assert config.vault_root == tmp_path.resolve()
+
+
+def test_clischema_to_config_env_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("SLIPBOX_PATH", str(tmp_path))
+    schema = CliSchema()
+    config = schema.to_config()
+    assert config.vault_root == tmp_path.resolve()
