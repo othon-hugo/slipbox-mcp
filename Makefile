@@ -1,16 +1,19 @@
-.PHONY: all install test lint format typecheck check run sync clean
+.PHONY: all update install test lint format typecheck check run sync clean
 
 all: check
 
-install:
+update:
 	uv sync --extra dev
+
+install:
+	uv tool install --editable . --force
 
 test:
 	uv run python -m pytest tests/ -v
 
 lint:
 	uv run isort --check src tests
-	uv run ruff check .
+	uv run ruff check src tests
 
 format:
 	uv run isort src tests
@@ -21,11 +24,13 @@ typecheck:
 
 check: lint typecheck test
 
+VAULT_PATH ?= $(or $(path),$(VAULT),.)
+
 run:
-	uv run slipbox-mcp --path .
+	uv run slipbox-mcp --path $(VAULT_PATH)
 
 sync:
-	uv run slipbox-mcp --path . --sync-db
+	uv run slipbox-mcp --path $(VAULT_PATH) --sync-db
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
