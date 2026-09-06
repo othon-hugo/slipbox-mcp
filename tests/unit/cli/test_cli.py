@@ -1,0 +1,73 @@
+"""Unit tests for command-line interface arguments and handlers."""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from slipbox import __version__
+from slipbox.infrastructure.config import SlipboxConfig
+from slipbox.interfaces.cli.main import create_parser, main, sync_database
+
+
+def test_parser_defaults() -> None:
+    parser = create_parser()
+    args = parser.parse_args([])
+    assert args.slipbox_path is None
+    assert args.transport == "stdio"
+    assert args.host == "127.0.0.1"
+    assert args.port == 8000
+    assert args.sync_db is False
+
+
+def test_parser_custom_arguments(tmp_path: Path) -> None:
+    parser = create_parser()
+    args = parser.parse_args(
+        [
+            "--slipbox-path",
+            str(tmp_path),
+            "--transport",
+            "sse",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "9000",
+            "--sync-db",
+        ]
+    )
+    assert args.slipbox_path == tmp_path
+    assert args.transport == "sse"
+    assert args.host == "0.0.0.0"
+    assert args.port == 9000
+    assert args.sync_db is True
+
+
+def test_cli_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    parser = create_parser()
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args(["--version"])
+    assert exc_info.value.code == 0
+    captured = capsys.readouterr()
+    assert __version__ in captured.out
+
+
+def test_sync_database_rebuilds_empty_vault(tmp_path: Path) -> None:
+    config = SlipboxConfig(vault_root=tmp_path / "vault")
+    notes_count, canvases_count = sync_database(config=config)
+    assert notes_count == 0
+    assert canvases_count == 0
+    assert config.db_path.exists()
+
+
+def test_cli_main_sync_db_execution(tmp_path: Path) -> None:
+    vault_dir = tmp_path / "cli_vault"
+    output_buffer = io.StringIO()
+
+    with patch("sys.stdout", output_buffer):
+        exit_code = main(["--slipbox-path", str(vault_dir), "--sync-db"])
+
+    assert exit_code == 0
+    assert "Successfully synchronized database" in output_buffer.getvalue()
