@@ -74,9 +74,7 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert up_title.structured_content["data"]["title"] == "Soberania Estatal"
 
     # 6. Granular update: update_abstract
-    new_abs = (
-        "Resumo reformulado sobre a soberania estatal e o poder constituinte originario no direito moderno publico."
-    )
+    new_abs = "Resumo reformulado sobre a soberania estatal e o poder constituinte originario no direito moderno publico."
     up_abs = await server.call_tool("update_abstract", {"identifier": note_id, "new_abstract": new_abs})
     assert not up_abs.is_error
     assert up_abs.structured_content["success"] is True

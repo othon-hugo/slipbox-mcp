@@ -26,9 +26,7 @@ def safe_resolve_relative_path(vault_root: Path, relative_path: str) -> Path:
     try:
         target_resolved.relative_to(root_resolved)
     except ValueError as exc:
-        raise ValueError(
-            f"Path must be relative to vault root and cannot escape boundaries: '{relative_path}'"
-        ) from exc
+        raise ValueError(f"Path must be relative to vault root and cannot escape boundaries: '{relative_path}'") from exc
 
     return target_resolved
 

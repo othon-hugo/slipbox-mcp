@@ -39,9 +39,7 @@ def create_note_aggregate(
     metadata = NoteMetadata(
         id=NoteId(value=note_id_str),
         title=title,
-        abstract=NoteAbstract(
-            value="Conceito juridico de pessoa publica dotada de territorio e povo soberano com poder politico soberano."
-        ),
+        abstract=NoteAbstract(value="Conceito juridico de pessoa publica dotada de territorio e povo soberano com poder politico soberano."),
         date=TimestampDate(value="2026-05-30 12:15:54"),
         language=SupportedLanguage.PT,
         tags=[Tag(value="direito"), Tag(value="teoria")],
@@ -73,9 +71,7 @@ def test_projector_inserts_note_and_relations(tmp_path: Path) -> None:
     # Assert
     with manager.get_connection() as conn:
         cursor = conn.cursor()
-        row = cursor.execute(
-            "SELECT id, slug, folder, relative_path FROM notes WHERE id = ?", (note.metadata.id.value,)
-        ).fetchone()
+        row = cursor.execute("SELECT id, slug, folder, relative_path FROM notes WHERE id = ?", (note.metadata.id.value,)).fetchone()
         assert row is not None
         assert row[0] == "20260530121554"
         assert row[1] == "estado"
@@ -83,16 +79,11 @@ def test_projector_inserts_note_and_relations(tmp_path: Path) -> None:
         assert row[3] == "inbox/20260530121554.estado.md"
 
         # Check tags
-        tags = [
-            r[0]
-            for r in cursor.execute("SELECT tag FROM note_tags WHERE note_id = ?", (note.metadata.id.value,)).fetchall()
-        ]
+        tags = [r[0] for r in cursor.execute("SELECT tag FROM note_tags WHERE note_id = ?", (note.metadata.id.value,)).fetchall()]
         assert set(tags) == {"direito", "teoria"}
 
         # Check link
-        links = cursor.execute(
-            "SELECT target, is_file FROM note_links WHERE source_id = ?", (note.metadata.id.value,)
-        ).fetchall()
+        links = cursor.execute("SELECT target, is_file FROM note_links WHERE source_id = ?", (note.metadata.id.value,)).fetchall()
         assert len(links) == 1
         assert links[0][0] == "20260530122128.governo"
         assert links[0][1] == 1
@@ -121,11 +112,7 @@ def test_projector_handles_promoted_and_unarchived_events(tmp_path: Path) -> Non
 
     # Assert promoted
     with manager.get_connection() as conn:
-        row = (
-            conn.cursor()
-            .execute("SELECT folder, relative_path FROM notes WHERE id = ?", (note.metadata.id.value,))
-            .fetchone()
-        )
+        row = conn.cursor().execute("SELECT folder, relative_path FROM notes WHERE id = ?", (note.metadata.id.value,)).fetchone()
         assert row[0] == "notes"
         assert row[1] == "notes/20260530121554.estado.md"
 
@@ -143,10 +130,6 @@ def test_projector_handles_promoted_and_unarchived_events(tmp_path: Path) -> Non
 
     # Assert unarchived
     with manager.get_connection() as conn:
-        row = (
-            conn.cursor()
-            .execute("SELECT folder, relative_path FROM notes WHERE id = ?", (note.metadata.id.value,))
-            .fetchone()
-        )
+        row = conn.cursor().execute("SELECT folder, relative_path FROM notes WHERE id = ?", (note.metadata.id.value,)).fetchone()
         assert row[0] == "inbox"
         assert row[1] == "inbox/20260530121554.estado.md"

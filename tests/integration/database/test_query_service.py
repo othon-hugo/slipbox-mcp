@@ -36,9 +36,7 @@ def create_note_helper(
     metadata = NoteMetadata(
         id=NoteId(value=note_id_str),
         title=title,
-        abstract=NoteAbstract(
-            value="Conceito juridico de pessoa publica dotada de territorio e povo soberano com poder politico soberano."
-        ),
+        abstract=NoteAbstract(value="Conceito juridico de pessoa publica dotada de territorio e povo soberano com poder politico soberano."),
         date=TimestampDate(value="2026-05-30 12:15:54"),
         language=SupportedLanguage.PT,
         tags=[Tag(value=t) for t in tags],
@@ -49,9 +47,7 @@ def create_note_helper(
         h1_title=title,
         h1_subtitle=None,
         prose=f"Conteudo da nota sobre {title}.",
-        link_entries=[
-            LinkEntry(target=Wikilink.parse(raw=f"[[{target}]]"), description="referencia") for target in links
-        ],
+        link_entries=[LinkEntry(target=Wikilink.parse(raw=f"[[{target}]]"), description="referencia") for target in links],
         glossary_entries=[],
     )
 
@@ -66,12 +62,8 @@ def test_query_service_searches_notes_by_query_and_folder(tmp_path: Path) -> Non
     projector = SQLiteEventProjector(connection_manager=manager)
     query_service = SQLiteQueryService(connection_manager=manager)
 
-    note1 = create_note_helper(
-        "20260530121554", "Teoria do Estado", "teoria-do-estado", VaultFolder.NOTES, ["direito"], []
-    )
-    note2 = create_note_helper(
-        "20260530122000", "Administracao Publica", "administracao-publica", VaultFolder.INBOX, ["gestao"], []
-    )
+    note1 = create_note_helper("20260530121554", "Teoria do Estado", "teoria-do-estado", VaultFolder.NOTES, ["direito"], [])
+    note2 = create_note_helper("20260530122000", "Administracao Publica", "administracao-publica", VaultFolder.INBOX, ["gestao"], [])
     projector.project_note(note=note1)
     projector.project_note(note=note2)
 

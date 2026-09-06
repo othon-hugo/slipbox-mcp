@@ -38,9 +38,7 @@ def create_sample_note(
     metadata = NoteMetadata(
         id=NoteId(value=note_id_str),
         title=title,
-        abstract=NoteAbstract(
-            value="Conceito juridico de pessoa publica dotada de territorio e povo soberano com poder politico soberano e organizacao estatal."
-        ),
+        abstract=NoteAbstract(value="Conceito juridico de pessoa publica dotada de territorio e povo soberano com poder politico soberano e organizacao estatal."),
         date=TimestampDate(value="2026-05-30 12:15:54"),
         language=SupportedLanguage.PT,
         tags=[Tag(value="direito")],

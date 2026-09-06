@@ -75,15 +75,9 @@ class CreateNoteUseCase:
             alias=dto.alias,
         )
 
-        link_entries = [
-            LinkEntry(target=Wikilink.parse(raw=f"[[{target}]]"), description=desc)
-            for target, desc in dto.link_block.items()
-        ]
+        link_entries = [LinkEntry(target=Wikilink.parse(raw=f"[[{target}]]"), description=desc) for target, desc in dto.link_block.items()]
 
-        glossary_entries = [
-            GlossaryEntry(term=Wikilink.parse(raw=f"[[{term}]]"), definition=defn)
-            for term, defn in dto.glossary_block.items()
-        ]
+        glossary_entries = [GlossaryEntry(term=Wikilink.parse(raw=f"[[{term}]]"), definition=defn) for term, defn in dto.glossary_block.items()]
 
         body = NoteBody(
             raw_text=dto.body,
@@ -121,12 +115,7 @@ class CreateNoteUseCase:
         self._projector.project_note(note=note)
 
         warnings_list = [f"[{w.rule_name}] {w.message}" for w in eval_result.warnings]
-        hint = (
-            f"Nota capturada em inbox/. Para promover para permanente (notes/), "
-            f"resolva as {len(eval_result.warnings)} pendencias identificadas."
-            if eval_result.warnings
-            else None
-        )
+        hint = f"Nota capturada em inbox/. Para promover para permanente (notes/), resolva as {len(eval_result.warnings)} pendencias identificadas." if eval_result.warnings else None
 
         return ToolResult(
             success=True,

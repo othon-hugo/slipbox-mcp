@@ -83,12 +83,8 @@ class NoteDTO(BaseModel):
             h1_title=note.body.h1_title,
             h1_subtitle=note.body.h1_subtitle,
             body=note.body.prose,
-            link_entries=[
-                {"target": entry.target.target, "description": entry.description} for entry in note.body.link_entries
-            ],
-            glossary_entries=[
-                {"term": entry.term.target, "definition": entry.definition} for entry in note.body.glossary_entries
-            ],
+            link_entries=[{"target": entry.target.target, "description": entry.description} for entry in note.body.link_entries],
+            glossary_entries=[{"term": entry.term.target, "definition": entry.definition} for entry in note.body.glossary_entries],
         )
 
 
@@ -123,9 +119,6 @@ def _resolve_by_slug(clean_slug: str, identifier: str, repository: NoteRepositor
 
     if len(matches) > 1:
         candidates = ", ".join(f"'{n.metadata.id.value}' ({n.relative_path})" for n in matches)
-        raise ValueError(
-            f"Ambiguous identifier '{identifier}': matched {len(matches)} notes [{candidates}]. "
-            f"Please specify the explicit 14-digit NoteId."
-        )
+        raise ValueError(f"Ambiguous identifier '{identifier}': matched {len(matches)} notes [{candidates}]. Please specify the explicit 14-digit NoteId.")
 
     raise ValueError(f"Note not found with identifier: '{identifier}'")

@@ -53,9 +53,7 @@ class AddNoteLinkUseCase:
             data=NoteDTO.from_model(note=updated_note),
         )
 
-    def _resolve_source_note(
-        self, identifier: str | None, source_id: str | None
-    ) -> tuple[Note | None, str | None]:
+    def _resolve_source_note(self, identifier: str | None, source_id: str | None) -> tuple[Note | None, str | None]:
         lookup_id = identifier or source_id
         if not lookup_id:
             return None, "Either identifier or source_id must be provided."
@@ -163,11 +161,7 @@ class RemoveNoteLinkUseCase:
         clean_target = target.strip().removeprefix("[[").removesuffix("]]")
         original_count = len(note.body.link_entries)
 
-        updated_links = [
-            entry
-            for entry in note.body.link_entries
-            if entry.target.target != clean_target and entry.target.raw != target
-        ]
+        updated_links = [entry for entry in note.body.link_entries if entry.target.target != clean_target and entry.target.raw != target]
 
         if len(updated_links) == original_count:
             return ToolResult(
@@ -236,9 +230,7 @@ class AddGlossaryTermUseCase:
             data=NoteDTO.from_model(note=updated_note),
         )
 
-    def _resolve_target_note(
-        self, identifier: str | None, source_id: str | None
-    ) -> tuple[Note | None, str | None]:
+    def _resolve_target_note(self, identifier: str | None, source_id: str | None) -> tuple[Note | None, str | None]:
         lookup_id = identifier or source_id
         if not lookup_id:
             return None, "Either identifier or source_id must be provided."
@@ -324,9 +316,7 @@ class RemoveGlossaryTermUseCase:
         clean_term = term.strip().removeprefix("[[").removesuffix("]]")
         original_count = len(note.body.glossary_entries)
 
-        updated_glossary = [
-            entry for entry in note.body.glossary_entries if entry.term.target != clean_term and entry.term.raw != term
-        ]
+        updated_glossary = [entry for entry in note.body.glossary_entries if entry.term.target != clean_term and entry.term.raw != term]
 
         if len(updated_glossary) == original_count:
             return ToolResult(

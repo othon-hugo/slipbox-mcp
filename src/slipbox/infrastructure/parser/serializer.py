@@ -49,11 +49,7 @@ class AstSerializer:
 
     def _serialize_frontmatter(self, metadata: NoteMetadata) -> str:
         """Formats the YAML frontmatter section."""
-        abstract_lines = (
-            [f'abstract: "{metadata.abstract.value.replace(chr(34), chr(92) + chr(34))}"']
-            if metadata.abstract is not None
-            else []
-        )
+        abstract_lines = [f'abstract: "{metadata.abstract.value.replace(chr(34), chr(92) + chr(34))}"'] if metadata.abstract is not None else []
         tag_values = [t.value for t in metadata.tags]
 
         lines: list[str] = [

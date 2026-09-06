@@ -254,9 +254,7 @@ class UpdateTagsUseCase:
         self._repo = note_repository
         self._projector = projector
 
-    def execute(
-        self, identifier: str, tags: list[str], mode: TagUpdateMode = TagUpdateMode.REPLACE
-    ) -> ToolResult[NoteDTO]:
+    def execute(self, identifier: str, tags: list[str], mode: TagUpdateMode = TagUpdateMode.REPLACE) -> ToolResult[NoteDTO]:
         try:
             note = resolve_note_identifier(identifier=identifier, repository=self._repo)
         except ValueError as exc:
@@ -302,9 +300,7 @@ class UpdateAliasesUseCase:
         self._repo = note_repository
         self._projector = projector
 
-    def execute(
-        self, identifier: str, aliases: list[str], mode: AliasUpdateMode = AliasUpdateMode.REPLACE
-    ) -> ToolResult[NoteDTO]:
+    def execute(self, identifier: str, aliases: list[str], mode: AliasUpdateMode = AliasUpdateMode.REPLACE) -> ToolResult[NoteDTO]:
         try:
             note = resolve_note_identifier(identifier=identifier, repository=self._repo)
         except ValueError as exc:

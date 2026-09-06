@@ -92,13 +92,9 @@ class InspectNoteUseCase:
             "prose": lambda: note.body.prose,
             "raw_text": lambda: note.body.raw_text,
             "links": lambda: [{"target": e.target.raw, "description": e.description} for e in note.body.link_entries],
-            "link_block": lambda: [
-                {"target": e.target.raw, "description": e.description} for e in note.body.link_entries
-            ],
+            "link_block": lambda: [{"target": e.target.raw, "description": e.description} for e in note.body.link_entries],
             "glossary": lambda: [{"term": e.term.raw, "definition": e.definition} for e in note.body.glossary_entries],
-            "glossary_block": lambda: [
-                {"term": e.term.raw, "definition": e.definition} for e in note.body.glossary_entries
-            ],
+            "glossary_block": lambda: [{"term": e.term.raw, "definition": e.definition} for e in note.body.glossary_entries],
             "backmatter": lambda: {
                 "links": [{"target": e.target.raw, "description": e.description} for e in note.body.link_entries],
                 "glossary": [{"term": e.term.raw, "definition": e.definition} for e in note.body.glossary_entries],

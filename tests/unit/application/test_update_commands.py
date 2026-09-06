@@ -49,9 +49,7 @@ def setup_note_environment(tmp_path: Path) -> tuple[FilesystemNoteRepository, SQ
     metadata = NoteMetadata(
         id=NoteId(value="20260530121554"),
         title="Estado",
-        abstract=NoteAbstract(
-            value="Conceito juridico de pessoa publica dotada de territorio e povo soberano com poder politico soberano."
-        ),
+        abstract=NoteAbstract(value="Conceito juridico de pessoa publica dotada de territorio e povo soberano com poder politico soberano."),
         date=TimestampDate(value="2026-05-30 12:15:54"),
         language=SupportedLanguage.PT,
         tags=[Tag(value="direito")],
@@ -101,9 +99,7 @@ def test_update_abstract_validates_length(tmp_path: Path) -> None:
     assert len(result_too_short.validation_errors) == 1
 
     # Act: Valid abstract
-    valid_text = (
-        "Resumo novo expandido e explicativo sobre os elementos essenciais da teoria geral do Estado e soberania."
-    )
+    valid_text = "Resumo novo expandido e explicativo sobre os elementos essenciais da teoria geral do Estado e soberania."
     result_valid = use_case.execute(identifier="20260530121554", new_abstract=valid_text)
     assert result_valid.success is True
     assert result_valid.data is not None

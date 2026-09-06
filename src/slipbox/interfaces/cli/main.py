@@ -199,9 +199,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.sync_db:
         notes_count, canvases_count = sync_database(config=config)
-        sys.stdout.write(
-            f"Successfully synchronized database: {notes_count} notes and {canvases_count} canvases indexed.\n"
-        )
+        sys.stdout.write(f"Successfully synchronized database: {notes_count} notes and {canvases_count} canvases indexed.\n")
         return 0
 
     server = create_mcp_server(config=config)

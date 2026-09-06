@@ -126,10 +126,7 @@ class FilesystemNoteRepository:
         """Checks if a target slug or YYYYMMDDHHMMSS.slug exists as a note file."""
         clean_target = target.rstrip(".md")
 
-        return any(
-            self._folder_contains_target(folder_path=self._config.folder_dir(folder=folder), clean_target=clean_target)
-            for folder in NOTE_FOLDERS
-        )
+        return any(self._folder_contains_target(folder_path=self._config.folder_dir(folder=folder), clean_target=clean_target) for folder in NOTE_FOLDERS)
 
     def _folder_contains_target(self, folder_path: Path, clean_target: str) -> bool:
         if not folder_path.exists():

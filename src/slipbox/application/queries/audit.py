@@ -43,9 +43,7 @@ class AuditNoteUseCase:
 
         context = PolicyContext(
             target_folder=note.folder,
-            file_exists_lookup=lambda target: (
-                self._note_repository.find_by_id(note_id=NoteId(value=target)) is not None if target.isdigit() else True
-            ),
+            file_exists_lookup=lambda target: self._note_repository.find_by_id(note_id=NoteId(value=target)) is not None if target.isdigit() else True,
         )
 
         eval_result = self._policy.evaluate(note=note, context=context)

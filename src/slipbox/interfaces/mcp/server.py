@@ -147,9 +147,7 @@ def _register_canvas_resource(
                     "slug": canvas.slug.value,
                     "title": canvas.title,
                     "nodes": [{"id": n.id, "type": n.type, "text": n.text, "file": n.file} for n in canvas.nodes],
-                    "edges": [
-                        {"id": e.id, "from": e.from_node, "to": e.to_node, "label": e.label} for e in canvas.edges
-                    ],
+                    "edges": [{"id": e.id, "from": e.from_node, "to": e.to_node, "label": e.label} for e in canvas.edges],
                 },
                 indent=2,
             )
