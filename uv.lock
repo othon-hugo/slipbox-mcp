@@ -1212,7 +1212,7 @@ wheels = [
 
 [[package]]
 name = "slipbox-mcp"
-version = "0.4.0.dev0"
+version = "0.4.0b1"
 source = { editable = "." }
 dependencies = [
     { name = "markdown-it-py" },

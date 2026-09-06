@@ -10,4 +10,4 @@ def test_package_version_defined() -> None:
     version = slipbox.__version__
 
     # Assert
-    assert version == "0.4.0-dev"
+    assert version == "0.4.0-beta.1"
