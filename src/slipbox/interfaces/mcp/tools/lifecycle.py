@@ -1,0 +1,120 @@
+"""MCP tool handlers for note lifecycle operations."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from slipbox.application.commands.lifecycle import (
+    ArchiveNoteUseCase,
+    CreateNoteUseCase,
+    DemoteNoteUseCase,
+    PromoteNoteUseCase,
+    RenameNoteSlugUseCase,
+    UnarchiveNoteUseCase,
+)
+from slipbox.application.dtos import CreateNoteDTO
+from slipbox.domain.enums import SupportedLanguage
+
+if TYPE_CHECKING:
+    from mcp.server.mcpserver import MCPServer
+    from slipbox.domain.repositories import CanvasRepository, NoteRepository
+    from slipbox.domain.value_objects import MonotonicIdGenerator
+    from slipbox.infrastructure.database.projector import SQLiteEventProjector
+
+
+def register_lifecycle_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    canvas_repository: CanvasRepository,
+    projector: SQLiteEventProjector,
+    id_generator: MonotonicIdGenerator,
+) -> None:
+    """Registers lifecycle tools with the MCP server instance."""
+
+    create_uc = CreateNoteUseCase(
+        note_repository=note_repository,
+        projector=projector,
+        id_generator=id_generator,
+    )
+    promote_uc = PromoteNoteUseCase(
+        note_repository=note_repository,
+        projector=projector,
+    )
+    demote_uc = DemoteNoteUseCase(
+        note_repository=note_repository,
+        projector=projector,
+    )
+    archive_uc = ArchiveNoteUseCase(
+        note_repository=note_repository,
+        projector=projector,
+    )
+    unarchive_uc = UnarchiveNoteUseCase(
+        note_repository=note_repository,
+        projector=projector,
+    )
+    rename_uc = RenameNoteSlugUseCase(
+        note_repository=note_repository,
+        projector=projector,
+    )
+
+    @server.tool()
+    def create_note(
+        title: str,
+        subtitle: str | None = None,
+        abstract: str | None = None,
+        body: str = "",
+        language: str = "pt",
+        tags: list[str] | None = None,
+        alias: list[str] | None = None,
+        link_block: dict[str, str] | None = None,
+        glossary_block: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Creates a new fleeting note in inbox/ with an auto-generated monotonic 14-digit ID."""
+        try:
+            lang_enum = SupportedLanguage(language.lower().strip())
+        except ValueError:
+            lang_enum = SupportedLanguage.PT
+
+        dto = CreateNoteDTO(
+            title=title,
+            subtitle=subtitle,
+            abstract=abstract,
+            body=body,
+            language=lang_enum,
+            tags=tags or [],
+            alias=alias or [],
+            link_block=link_block or {},
+            glossary_block=glossary_block or {},
+        )
+        result = create_uc.execute(dto=dto)
+        return result.model_dump()
+
+    @server.tool()
+    def promote_note(identifier: str) -> dict[str, Any]:
+        """Promotes a fleeting note from inbox/ to notes/ after full domain policy validation."""
+        result = promote_uc.execute(identifier=identifier)
+        return result.model_dump()
+
+    @server.tool()
+    def demote_note(identifier: str) -> dict[str, Any]:
+        """Demotes a note from notes/ back to inbox/ for revisions."""
+        result = demote_uc.execute(identifier=identifier)
+        return result.model_dump()
+
+    @server.tool()
+    def archive_note(identifier: str) -> dict[str, Any]:
+        """Moves an inactive or deprecated note to archive/."""
+        result = archive_uc.execute(identifier=identifier)
+        return result.model_dump()
+
+    @server.tool()
+    def unarchive_note(identifier: str) -> dict[str, Any]:
+        """Restores an archived note strictly to inbox/ for re-evaluation."""
+        result = unarchive_uc.execute(identifier=identifier)
+        return result.model_dump()
+
+    @server.tool()
+    def rename_note_slug(identifier: str, new_slug: str) -> dict[str, Any]:
+        """Renames a note file slug and updates all incoming wikilinks and canvas references."""
+        result = rename_uc.execute(identifier=identifier, new_slug=new_slug)
+        return result.model_dump()

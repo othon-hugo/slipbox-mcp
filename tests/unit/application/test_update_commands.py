@@ -142,6 +142,7 @@ def test_add_and_remove_note_link(tmp_path: Path) -> None:
         bidirectional=False,
     )
     assert add_res.success is True
+    assert add_res.data is not None
     assert len(add_res.data.link_entries) == 1
 
     # Act: Remove link
@@ -151,4 +152,5 @@ def test_add_and_remove_note_link(tmp_path: Path) -> None:
         bidirectional=False,
     )
     assert rem_res.success is True
+    assert rem_res.data is not None
     assert len(rem_res.data.link_entries) == 0

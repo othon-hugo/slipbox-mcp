@@ -12,9 +12,10 @@ from slipbox.domain.value_objects import (
     Tag,
     TimestampDate,
 )
+from pathlib import Path
 
 
-def test_normalization_service_cleans_whitespace_and_formats(tmp_path) -> None:
+def test_normalization_service_cleans_whitespace_and_formats(tmp_path: Path) -> None:
     # Arrange
     service = NormalizationService()
     metadata = NoteMetadata(

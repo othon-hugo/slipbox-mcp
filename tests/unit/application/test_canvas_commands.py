@@ -40,6 +40,7 @@ def test_create_and_read_canvas(tmp_path: Path) -> None:
     )
 
     assert result.success is True
+    assert result.data is not None
     assert result.data["slug"] == "mapa-conceitos"
     assert result.data["nodes_count"] == 2
 
@@ -52,5 +53,6 @@ def test_create_and_read_canvas(tmp_path: Path) -> None:
     # Read canvas use case
     read_res = read_uc.execute(name="mapa-conceitos")
     assert read_res.success is True
+    assert read_res.data is not None
     assert read_res.data["title"] == "Mapa de Conceitos"
     assert len(read_res.data["nodes"]) == 2
