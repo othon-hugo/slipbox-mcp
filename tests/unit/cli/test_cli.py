@@ -158,16 +158,7 @@ def test_main_executes_normalize_filenames(tmp_path: Path, capsys: pytest.Captur
 
     note = inbox / "20260530121915.administração-pública.md"
     note.write_text(
-        "---\n"
-        'id: "20260530121915"\n'
-        'title: "Administração Pública"\n'
-        'date: "2026-05-30 12:19:15"\n'
-        'language: "pt"\n'
-        "tags: []\n"
-        "alias: []\n"
-        "---\n\n"
-        "# Administração Pública\n\n"
-        "Conteudo de teste.\n",
+        '---\nid: "20260530121915"\ntitle: "Administração Pública"\ndate: "2026-05-30 12:19:15"\nlanguage: "pt"\ntags: []\nalias: []\n---\n\n# Administração Pública\n\nConteudo de teste.\n',
         encoding="utf-8",
     )
 

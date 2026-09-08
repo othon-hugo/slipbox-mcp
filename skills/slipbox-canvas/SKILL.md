@@ -47,7 +47,7 @@ A `.canvas` file is pure data: every node has exact coordinates (`x`, `y`, `widt
 
 A mind map with radial unlabeled spokes is a brainstorming scratchpad, not a knowledge tool. In the Slipbox, every edge connecting two concepts must carry a descriptive `label`: `"requires"`, `"specializes"`, `"contradicts"`, `"implements"`, `"is a type of"`, `"mitigates"`.
 
-Whenever building a canvas from existing vault notes, inspect the notes' `%% link-block %%` sections and translate the documented conceptual relationships directly into edge labels. An unlabeled edge is permitted only for direct hierarchical parent-to-child structural containment where containment itself is the entire relationship.
+Whenever building a canvas from existing vault notes, inspect the notes' `%% link-block` sections and translate the documented conceptual relationships directly into edge labels. An unlabeled edge is permitted only for direct hierarchical parent-to-child structural containment where containment itself is the entire relationship.
 
 ### 2. One Central MOC Hub Per Map
 
@@ -482,7 +482,7 @@ If writing directly to disk without MCP:
      - `notes/20260530121554.estado.md`
      - `notes/20260530122128.governo.md`
      - `notes/20260530123355.pessoa-jurídica-de-direito-público.md`
-  2. Inspects their `%% link-block %%` sections to identify documented conceptual links.
+  2. Inspects their `%% link-block` sections to identify documented conceptual links.
   3. Constructs a JSON Canvas using `create_canvas`:
      - Creates a central purple MOC Hub (`"6"`).
      - Embeds the notes as real `file` nodes with green color (`"4"`).

@@ -83,3 +83,35 @@ def test_ast_engine_parses_link_and_glossary_blocks() -> None:
     assert len(body.glossary_entries) == 2
     assert body.glossary_entries[0].term.target == "Soberania"
     assert body.glossary_entries[0].definition == "poder supremo originario"
+
+
+def test_ast_engine_parses_backmatters_without_trailing_percent() -> None:
+    # Arrange
+    engine = AstEngine()
+    content = (
+        "---\n"
+        'id: "20260530121554"\n'
+        'title: "Nota Teste"\n'
+        'date: "2026-05-30 12:15:54"\n'
+        'language: "pt"\n'
+        "---\n\n"
+        "# Nota Teste\n\n"
+        "Corpo de texto.\n\n"
+        "%% link-block\n"
+        "- [[20260530122128.governo]]: orgao que define diretrizes\n"
+        "%%\n\n"
+        "%% glossary-block\n"
+        "- [[Soberania]]: poder supremo originario\n"
+        "%%\n"
+    )
+
+    # Act
+    _, body = engine.parse(raw_content=content)
+
+    # Assert
+    assert len(body.link_entries) == 1
+    assert body.link_entries[0].target.target == "20260530122128.governo"
+    assert body.link_entries[0].description == "orgao que define diretrizes"
+    assert len(body.glossary_entries) == 1
+    assert body.glossary_entries[0].term.target == "Soberania"
+    assert body.glossary_entries[0].definition == "poder supremo originario"

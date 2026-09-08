@@ -17,7 +17,7 @@ All document parsing and structural mutations must use a mature CommonMark Abstr
 Slipbox notes contain specialized domain blocks and syntax:
 
 1. **Frontmatter**: YAML block enclosed in `---` at the very beginning of the file. Parsed into structured metadata via `pyyaml` with strict schema validation.
-2. **Backmatter Blocks**: Obsidian comment delimiters (`%% link-block %%` and `%% glossary-block %%`).
+2. **Backmatter Blocks**: Obsidian comment delimiters (`%% link-block` and `%% glossary-block`).
    - Parsed into dedicated AST tokens (`slipbox_block_open`, `slipbox_block_close`).
    - Bullets inside blocks are parsed as structured entries.
 3. **Wikilinks**: `[[target]]` or `[[target|display]]` syntax.
@@ -33,4 +33,4 @@ Slipbox notes contain specialized domain blocks and syntax:
   - `update_note_title`: Modifies YAML `title` and first `# H1` token without disturbing paragraphs or block sections.
   - `update_note_abstract`: Replaces only the frontmatter `abstract` field.
   - `update_note_body`: Replaces only the prose tokens between `# H1` and the first `%%` block, keeping metadata and blocks intact.
-  - `add_note_link` / `remove_note_link`: Modifies only the list tokens inside `%% link-block %%`.
+  - `add_note_link` / `remove_note_link`: Modifies only the list tokens inside `%% link-block`.

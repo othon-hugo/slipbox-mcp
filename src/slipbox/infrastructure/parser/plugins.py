@@ -6,7 +6,7 @@ import re
 from typing import Final
 
 WIKILINK_REGEX: Final[re.Pattern[str]] = re.compile(r"\[\[([^\|\]]+)(?:\|([^\]]+))?\]\]")
-BLOCK_START_REGEX: Final[re.Pattern[str]] = re.compile(r"^\s*%%\s*([\w-]+)\s*%%\s*$")
+BLOCK_START_REGEX: Final[re.Pattern[str]] = re.compile(r"^\s*%%\s*([\w-]+)(?:\s*%%)?\s*$")
 BLOCK_END_REGEX: Final[re.Pattern[str]] = re.compile(r"^\s*%%\s*$")
 BULLET_ENTRY_REGEX: Final[re.Pattern[str]] = re.compile(r"^\s*-\s*\[\[([^\|\]]+)(?:\|([^\]]+))?\]\]\s*:\s*(.*)$")
 

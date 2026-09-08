@@ -64,16 +64,7 @@ def test_normalize_vault_filenames_renames_files_and_updates_references(tmp_path
     # Create unnormalized note in inbox
     unnorm_note = inbox / "20260530121915.administração-pública.md"
     unnorm_note.write_text(
-        "---\n"
-        'id: "20260530121915"\n'
-        'title: "Administração Pública"\n'
-        'date: "2026-05-30 12:19:15"\n'
-        'language: "pt"\n'
-        "tags: []\n"
-        "alias: []\n"
-        "---\n\n"
-        "# Administração Pública\n\n"
-        "Prosa sobre administração pública.\n",
+        '---\nid: "20260530121915"\ntitle: "Administração Pública"\ndate: "2026-05-30 12:19:15"\nlanguage: "pt"\ntags: []\nalias: []\n---\n\n# Administração Pública\n\nProsa sobre administração pública.\n',
         encoding="utf-8",
     )
 
@@ -99,16 +90,18 @@ def test_normalize_vault_filenames_renames_files_and_updates_references(tmp_path
     # Create canvas referencing unnormalized note
     canvas_path = maps / "20260905170000.mapa-geral.canvas"
     canvas_path.write_text(
-        json.dumps({
-            "nodes": [
-                {
-                    "id": "node1",
-                    "type": "file",
-                    "file": "inbox/20260530121915.administração-pública.md",
-                }
-            ],
-            "edges": [],
-        }),
+        json.dumps(
+            {
+                "nodes": [
+                    {
+                        "id": "node1",
+                        "type": "file",
+                        "file": "inbox/20260530121915.administração-pública.md",
+                    }
+                ],
+                "edges": [],
+            }
+        ),
         encoding="utf-8",
     )
 

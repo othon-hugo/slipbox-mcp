@@ -298,11 +298,7 @@ class NormalizeVaultFilenamesUseCase:
 
     def _update_wikilinks(self, mapping: dict[Path, Path]) -> int:
         stem_mapping = {old.stem: new.stem for old, new in mapping.items()}
-        raw_slug_mapping = {
-            old.stem.split(".", 1)[1]: new.stem.split(".", 1)[1]
-            for old, new in mapping.items()
-            if "." in old.stem
-        }
+        raw_slug_mapping = {old.stem.split(".", 1)[1]: new.stem.split(".", 1)[1] for old, new in mapping.items() if "." in old.stem}
         updated = 0
         folders = (self._config.inbox_dir, self._config.notes_dir, self._config.archive_dir)
 

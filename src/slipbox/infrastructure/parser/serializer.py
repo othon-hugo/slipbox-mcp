@@ -34,14 +34,14 @@ class AstSerializer:
         return f"# {body.h1_title}"
 
     def _serialize_link_block(self, entries: list[LinkEntry]) -> list[str]:
-        lines = ["%% link-block %%"]
+        lines = ["%% link-block"]
         for entry in entries:
             lines.append(f"- {entry.target.raw}: {entry.description}")
         lines.append("%%")
         return lines
 
     def _serialize_glossary_block(self, entries: list[GlossaryEntry]) -> list[str]:
-        lines = ["%% glossary-block %%"]
+        lines = ["%% glossary-block"]
         for g_entry in entries:
             lines.append(f"- {g_entry.term.raw}: {g_entry.definition}")
         lines.append("%%")

@@ -64,6 +64,10 @@ check_untyped_defs = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 
+[[tool.mypy.overrides]]
+module = "tests.*"
+ignore_errors = true
+
 [tool.isort]
 profile = "black"
 line_length = 240

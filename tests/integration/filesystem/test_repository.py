@@ -154,10 +154,12 @@ def test_canvas_repository_loads_timestamp_prefixed_canvases(empty_vault_dir: Pa
     maps_dir.mkdir(parents=True, exist_ok=True)
     canvas_file = maps_dir / "20260905171520.pipeline-de-compilacao.canvas"
     canvas_file.write_text(
-        json.dumps({
-            "nodes": [{"id": "n1", "type": "text", "text": "Pipeline"}],
-            "edges": [],
-        }),
+        json.dumps(
+            {
+                "nodes": [{"id": "n1", "type": "text", "text": "Pipeline"}],
+                "edges": [],
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -180,16 +182,7 @@ def test_note_repository_loads_unnormalized_slugs_safely(empty_vault_dir: Path) 
     inbox_dir.mkdir(parents=True, exist_ok=True)
     note_file = inbox_dir / "20260530121915.administração-pública.md"
     note_file.write_text(
-        "---\n"
-        'id: "20260530121915"\n'
-        'title: "Administração Pública"\n'
-        'date: "2026-05-30 12:19:15"\n'
-        'language: "pt"\n'
-        "tags: []\n"
-        "alias: []\n"
-        "---\n\n"
-        "# Administração Pública\n\n"
-        "Conteúdo em prosa da nota.\n",
+        '---\nid: "20260530121915"\ntitle: "Administração Pública"\ndate: "2026-05-30 12:19:15"\nlanguage: "pt"\ntags: []\nalias: []\n---\n\n# Administração Pública\n\nConteúdo em prosa da nota.\n',
         encoding="utf-8",
     )
 

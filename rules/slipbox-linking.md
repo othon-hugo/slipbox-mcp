@@ -43,22 +43,20 @@ Every entry in `%% link-block` must be formatted as:
 
   ```markdown
   %% link-block
-
   - [[20260530121554.estado]]: tema conexo
   - [[20260530121915.administração-pública]]: conceito relacionado
   - [[Poder de Policia]]: bom consultar
-    %%
+  %%
   ```
 
 - **Good (Substantive Conceptual Relations)**:
 
   ```markdown
   %% link-block
-
   - [[20260530121554.estado]]: Sovereign political entity within which Public Administration functions as the instrumental executive apparatus
   - [[20260530121915.administração-pública]]: Direct organizational manifestation exercising state administrative competencies
   - [[Poder de Polícia]]: Administrative prerogative authorizing the restriction of individual rights in furtherance of the public interest
-    %%
+  %%
   ```
 
 ---
@@ -78,18 +76,18 @@ An orphan is a note with zero incoming and zero outgoing links.
 
 - **Topic**: `Processo Legislativo Sumário` (Urgent Legislative Procedure)
 - **Bad LLM Action**:
-  Writes the note and leaves `%% link-block %%` empty or creates generic links to `[[Direito]]` and `[[Leis]]`.
+  Writes the note and leaves `%% link-block` empty or creates generic links to `[[Direito]]` and `[[Leis]]`.
 - **Good LLM Action**:
   Searches vault for legislative process notes:
   - Finds `20260609134953.Processo Legislativo Ordinário.md`
   - Finds `20260609160520.Espécies Legislativas.md`
   - Finds `20260610142935.Projeto de Lei.md`
     Constructs precision links:
+
   ```markdown
   %% link-block
-
   - [[20260609134953.Processo Legislativo Ordinário]]: Benchmark parliamentary procedure from which the summary process deviates through truncated constitutional deadlines
   - [[20260610142935.Projeto de Lei]]: Legislative instrument subject to executive urgency request under article 64 of the Federal Constitution
   - [[20260609160520.Espécies Legislativas]]: Normative acts capable of being processed under constitutional urgency regimes
-    %%
+  %%
   ```

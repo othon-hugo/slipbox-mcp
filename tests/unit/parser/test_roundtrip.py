@@ -24,12 +24,12 @@ alias:
 
 O Estado e a pessoa juridica de direito publico que exerce soberania sobre um determinado territorio e seu povo.
 
-%% link-block %%
+%% link-block
 - [[20260530122128.governo]]: orgao que define diretrizes
 - [[20260530123500.administracao-publica]]: gestao executiva
 %%
 
-%% glossary-block %%
+%% glossary-block
 - [[Soberania]]: poder supremo originario
 - [[Orgaos Publicos]]: centros de competencia despersonalizados
 %%
@@ -87,3 +87,36 @@ def test_surgical_body_update_preserves_blocks_and_metadata() -> None:
     assert re_meta.id == metadata.id
     assert len(re_body.link_entries) == 2
     assert len(re_body.glossary_entries) == 2
+
+
+def test_serializer_generates_standard_backmatters() -> None:
+    # Arrange
+    serializer = AstSerializer()
+    from slipbox.domain.enums import SupportedLanguage
+    from slipbox.domain.models import GlossaryEntry, LinkEntry, NoteMetadata
+    from slipbox.domain.value_objects import NoteId, TimestampDate, Wikilink
+
+    metadata = NoteMetadata(
+        id=NoteId(value="20260530121554"),
+        title="Teste",
+        abstract=None,
+        date=TimestampDate(value="2026-05-30 12:15:54"),
+        language=SupportedLanguage.PT,
+    )
+    body = NoteBody(
+        raw_text="",
+        h1_title="Teste",
+        h1_subtitle=None,
+        prose="Prosa de teste.",
+        link_entries=[LinkEntry(target=Wikilink.parse("[[20260530122128.governo]]"), description="descricao")],
+        glossary_entries=[GlossaryEntry(term=Wikilink.parse("[[Soberania]]"), definition="definicao")],
+    )
+
+    # Act
+    serialized = serializer.serialize(metadata=metadata, body=body)
+
+    # Assert
+    assert "%% link-block\n" in serialized
+    assert "%% link-block %%\n" not in serialized
+    assert "%% glossary-block\n" in serialized
+    assert "%% glossary-block %%\n" not in serialized

@@ -225,9 +225,7 @@ def _handle_normalize_filenames(config: SlipboxConfig) -> int:
     renamed = data.get("renamed_count", 0)
     canvases = data.get("canvases_updated_count", 0)
     notes = data.get("notes_updated_count", 0)
-    sys.stdout.write(
-        f"Successfully normalized vault: {renamed} notes renamed, {notes} note wikilinks updated, {canvases} canvases updated.\n"
-    )
+    sys.stdout.write(f"Successfully normalized vault: {renamed} notes renamed, {notes} note wikilinks updated, {canvases} canvases updated.\n")
     return _handle_sync_db(config=config)
 
 

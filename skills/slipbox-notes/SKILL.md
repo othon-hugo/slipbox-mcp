@@ -27,7 +27,7 @@ Before authoring or proposing any note, perform an internal reasoning step (not 
 4. **Optimal Pedagogical Progression**: What is the logical sequence of exposition: definition $\rightarrow$ classification $\rightarrow$ essential characteristics $\rightarrow$ internal structure $\rightarrow$ operating mechanism $\rightarrow$ applications/effects $\rightarrow$ external relationships?
 5. **Prerequisite Technical Terms**: What technical terms will be required to explain this concept that have not yet been defined? How will they be introduced before they are used?
 6. **Diagrammatic Representation**: Does this concept involve a sequential process, hierarchy, state transition, or decision flow that would benefit from a Mermaid diagram? If so, structure the graph with strict double-quoted labels before drafting prose.
-7. **Graph Integration**: What related concepts exist in the vault for `%% link-block` and what prerequisite terms require mnemonic retention in `%% glossary-block %%`?
+7. **Graph Integration**: What related concepts exist in the vault for `%% link-block` and what prerequisite terms require mnemonic retention in `%% glossary-block`?
 
 ---
 
@@ -162,7 +162,7 @@ flowchart TD
 > **User Prompt**: _"Write a note on `Chave Estrangeira` (Foreign Key)."_
 
 - **Bad LLM Behavior**:
-  The agent writes the note in a vacuum and populates `%% link-block %%` with arbitrary placeholders like `[[Primary Key]]` and `[[Database]]`, unaware of what exists in the vault.
+  The agent writes the note in a vacuum and populates `%% link-block` with arbitrary placeholders like `[[Primary Key]]` and `[[Database]]`, unaware of what exists in the vault.
 - **Good LLM Behavior**:
   The agent queries the vault for relational database terms:
 
@@ -177,11 +177,11 @@ flowchart TD
     The agent connects directly to canonical IDs:
 
   ```markdown
-%% link-block
-  - [[20260606214827.Chave Primária]]: Referenced candidate key that guarantees entity uniqueness
-  - [[20260606175706.Integridade Referencial]]: Consistency rule maintained by foreign key constraints
-  - [[20260606182834.Modelo de Banco de Dados Relacional]]: Foundational data model specifying relations and keys
-%%
+  %% link-block
+    - [[20260606214827.Chave Primária]]: Referenced candidate key that guarantees entity uniqueness
+    - [[20260606175706.Integridade Referencial]]: Consistency rule maintained by foreign key constraints
+    - [[20260606182834.Modelo de Banco de Dados Relacional]]: Foundational data model specifying relations and keys
+  %%
   ```
 
 ---
@@ -204,7 +204,7 @@ When analyzing prospective links for a note, evaluate these five conceptual axes
 
 - **Existing Vault Notes**: Must use the canonical identifier format: `[[YYYYMMDDHHMMSS.slug]]` (e.g., `[[20260530121554.estado]]`).
 - **Emerging / Uncreated Concepts**: Use concept placeholders: `[[Title Case Concept Name]]` (e.g., `[[Soberania Estatal]]`). This signals future atomic notes waiting to be authored.
-- **Annotated Relationship Law**: Every link in `%% link-block %%` must be followed by a colon and **exactly one substantive, self-contained sentence** explaining the precise nature of the connection.
+- **Annotated Relationship Law**: Every link in `%% link-block` must be followed by a colon and **exactly one substantive, self-contained sentence** explaining the precise nature of the connection.
 
 ### Linking Scenarios: Good vs. Bad Behavior
 
@@ -213,21 +213,21 @@ When analyzing prospective links for a note, evaluate these five conceptual axes
 - **Bad Link Descriptions (Vague / Associative)**:
 
   ```markdown
-%% link-block
+  %% link-block
   - [[20260530121554.estado]]: related concept
   - [[20260530123355.pessoa-jurídica-de-direito-público]]: see also
   - [[Soberania]]: very important connection
-%%
+  %%
   ```
 
 - **Good Link Descriptions (Precise Conceptual Articulation)**:
 
   ```markdown
-%% link-block
+  %% link-block
   - [[20260530121554.estado]]: Sovereign political entity that exercises jurisdictional authority over the national territory
   - [[20260530123355.pessoa-jurídica-de-direito-público]]: Formal legal capacity under which the State holds assets, enters contracts, and incurs civil liability
   - [[Soberania Estatal]]: Essential legal attribute that empowers the State with supreme internal command and independent external representation
-%%
+  %%
   ```
 
 #### Scenario 2: Orphan Prevention on Promotion
