@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, Any
 from slipbox.application.dtos import ToolResult, resolve_note_identifier
 from slipbox.domain.enums import FolderScope, VaultFolder
 from slipbox.domain.policies import (
+    RECOMMENDED_PROSE_LENGTH_DEFAULT,
     NoInlineLinksInBodyRule,
     PermanentNotePolicy,
     PolicyContext,
-    RECOMMENDED_PROSE_LENGTH_DEFAULT,
 )
 from slipbox.domain.value_objects import NoteId
 
