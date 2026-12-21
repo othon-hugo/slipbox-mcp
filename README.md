@@ -1,37 +1,58 @@
 # Slipbox MCP
 
-Model Context Protocol (MCP) server for granular searching, structured editing, and integrity-preserving note management in digital Zettelkasten knowledge bases.
+Model Context Protocol (MCP) server and administrative CLI for granular searching, structured editing, and integrity-preserving note management in digital Zettelkasten knowledge bases.
 
-Built from scratch for version `0.4.0-beta.1` following Clean Architecture (4 layers), Domain-Driven Design (DDD), Specification/Rule Object Pattern for policies, CommonMark AST parsing via `markdown-it-py`, and a decoupled SQLite Read Model (WAL mode) synchronized via Domain Events.
+Built with Clean Architecture (4 layers), Domain-Driven Design (DDD), Specification/Rule Object policies, CommonMark AST parsing via `markdown-it-py`, and an ephemeral SQLite Read Model (WAL mode) synchronized via Domain Events.
 
----
+## Why Slipbox MCP?
+
+Letting a general-purpose AI loose on a Markdown vault with raw file tools is a lot like hiring an overly enthusiastic intern and handing them a chainsaw:
+
+- You ask for one atomic note on _TCP_. You get a 300-word bullet list, twelve rocket emojis, four `[[wikilinks]]` pointing to notes that only exist in the model's imagination, and an unquoted Mermaid diagram that makes Obsidian cry.
+- You ask to rename one file. Nineteen backlinks quietly die in the dark.
+- You ask to add five links to a 10,000-character note. The agent reads and rewrites the entire file five times in a row, turning your token budget into a bonfire.
+- You ask to check twenty drafts in `inbox/`. The agent either burns twenty sequential turns or tries to smuggle a rogue `python3 -c` one-liner past your guardrails.
+
+**Slipbox MCP turns wishful prompt engineering into executable domain invariants:**
+
+- **Hard gates, not polite suggestions**: Drafts land safely in `inbox/` with advisory warnings; nothing enters `notes/` until `PermanentNotePolicy` signs off (monotonic 14-digit IDs, 100-300 char abstracts, >= 1,000-char prose floor with an 8,000-char depth advisory, backmatter-only links, column-0 delimiters, double-quoted Mermaid labels, bounded callouts, and zero emojis).
+- **Token-conscious by design**: Mutation tools return compact summaries instead of echoing 10,000 characters of prose back into context. `search_notes` is compact by default, `inspect_note` + `replace_section` work on individual headings, and batch tools (`add_note_links`, `add_glossary_terms`, `audit_notes`, `promote_notes`) turn 20 round-trips into one.
+- **Crash-safe and lock-in free**: Plain Markdown files on disk remain the sole source of truth, written via two-phase atomic writes (`fsync` + `os.replace`) with compensating rollbacks. The SQLite index is purely an ephemeral read model — delete `.slipbox/vault.db` anytime and rebuild it in a second.
 
 ## Architectural Principles
 
 The server is organized into four concentric layers following strict Dependency Inversion:
 
-```
+```text
 src/slipbox/
-├── domain/                  # Enterprise business rules & aggregates (zero external deps)
+├── domain/                  # Pure business rules & aggregates (zero I/O)
 │   ├── models.py            # Note, NoteMetadata, NoteBody, CanvasMap, LinkEntry, GlossaryEntry
 │   ├── value_objects.py     # NoteId, Slug, NoteAbstract, TimestampDate, Wikilink, Tag
-│   ├── policies.py          # PermanentNotePolicy, FleetingNotePolicy, Rule Objects
+│   ├── markdown_sections.py # Pure heading/section extraction and replacement
+│   ├── policies/            # Modular Rule Objects & Composite Policies
+│   │   ├── base.py          # PolicyViolation, PolicyContext, NoteRule, ViolationSeverity
+│   │   ├── metadata_rules.py# MonotonicId, IdDate, Filename, TitleConsistency, Abstract, Tag
+│   │   ├── content_rules.py # MarkdownSyntax, BodyLength, NoInlineLinks, NoEmojis, Mermaid, Callout
+│   │   ├── backmatter_rules.py # ColumnZeroDelimiters, LinkBlockAnchors, GlossaryBlock
+│   │   └── composite.py     # PermanentNotePolicy, FleetingNotePolicy
 │   ├── events.py            # Domain Events for state transitions
 │   ├── repositories.py      # Abstract Repository Protocols
 │   └── enums.py             # SupportedLanguage, VaultFolder, FolderScope, UpdateModes
-├── application/             # Application business rules, Use Cases, and DTOs
-│   ├── commands/            # Lifecycle, granular updates, block modifications, canvas
-│   ├── queries/             # Inspection, connection tracing, policy auditing
+├── application/             # Use Cases, Application Services, and DTOs
+│   ├── commands/            # Lifecycle, granular/section updates, single & batch blocks, canvas
+│   ├── queries/             # Inspection, connection tracing, single & batch policy auditing
 │   ├── services/            # Markdown AST normalization
-│   └── dtos.py              # ToolResult, NoteDTO, CreateNoteDTO, ValidationDetails
+│   └── dtos.py              # ToolResult, NoteDTO, NoteMutationSummaryDTO, CreateNoteDTO
 ├── infrastructure/          # External adapters, persistence, and parsers
 │   ├── filesystem/          # Two-phase atomic file writes, crash rollback context
 │   ├── parser/              # CommonMark AST engine, tokenizer plugins, round-trip serializer
 │   ├── database/            # SQLite read model, WAL mode, event projector, query service
 │   └── config.py            # Vault directory layout and path resolution
 └── interfaces/              # Delivery mechanisms
-    ├── mcp/                 # FastMCP server, domain-oriented tool catalog, resources
-    └── cli/                 # Command-line interface and sync-db handler
+    ├── mcp/                 # FastMCP server, entrypoint (slipbox-mcp), tool catalog, resources
+    └── cli/                 # Administrative Typer CLI (slipbox-cli)
+        ├── app.py
+        └── commands/        # note.py, vault.py
 ```
 
 ### Key Technical Distinctions
@@ -41,8 +62,6 @@ src/slipbox/
 3. **CommonMark AST Round-Trip**: Employs `markdown-it-py` for parsing frontmatter, headings, prose, and delimited blocks. Surgical body updates rewrite only modified sections while preserving comments and metadata.
 4. **Specification & Notification Pattern**: Policy evaluation accumulates all rule violations into structured, actionable diagnostics without throwing premature exceptions.
 5. **Strict Relative Paths**: All internal references and SQLite records store vault-relative normalized paths (`folder/filename.md`). Traversal attempts outside the vault are rejected at the domain boundary.
-
----
 
 ## Vault Layout
 
@@ -70,23 +89,24 @@ vault/
     └── vault.db             # Relational SQLite read model (WAL mode)
 ```
 
----
-
 ## Strict Business Invariants
 
 - **Fleeting First**: New notes are created strictly in `inbox/`. Creation directly in `notes/` is prohibited.
-- **Permanent Promotion Criteria**: A note must pass all rules in `PermanentNotePolicy` before promotion to `notes/`:
+- **Permanent Promotion Criteria**: A note must pass all blocking rules in `PermanentNotePolicy` before promotion to `notes/`:
   - Exactly 14 numeric digits in `id`, matching the creation `date`.
-  - At least 5 wikilinks in the Links block.
-  - At least 5 glossary terms in the Glossary block.
-  - Abstract between 100 and 300 characters.
-  - Body prose of at least 200 characters.
-  - No broken internal file references.
+  - Frontmatter `title` matching H1 without subtitles (`TitleConsistencyRule`).
+  - Abstract between 100 and 300 characters (`AbstractLengthRule`).
+  - Body prose of at least 1,000 characters (`ERROR` below 1,000; advisory `WARNING` below the 8,000-character depth floor).
+  - Zero inline wikilinks (`[[...]]`) or Markdown links (`[text](dest)`) in prose outside code blocks and inline code (`NoInlineLinksInBodyRule`).
+  - Backmatter delimiters (`%% link-block`, `%% glossary-block`, `%%`) strictly at column 0 (`ColumnZeroDelimitersRule`).
+  - At least 5 unique, non-self wikilinks in `%% link-block` with substantive descriptions and valid file targets.
+  - At least 5 unique glossary terms in `%% glossary-block` with non-empty definitions (advisory `WARNING` when missing `—` cognitive peg).
+  - All Mermaid node and edge labels enclosed in double quotes (`MermaidQuotedLabelsRule`).
+  - At most 4 Obsidian callouts using only `NOTE`, `INFO`, `WARNING`, or `TIP` (`CalloutConstraintsRule`).
+  - Zero emojis across metadata, prose, links, and glossary (`NoEmojisRule`).
 - **Strict Unarchive Boundary**: Notes unarchived from `archive/` are restored **strictly to `inbox/`** for re-evaluation. They can never jump directly to `notes/`.
 - **Granular Updates**: Title changes update frontmatter and H1 without altering the filename slug; slug renames update filename and rewrite all incoming references across the vault.
 - **Zero Emojis**: Absolute zero emojis across all code, tests, docstrings, commits, and logs.
-
----
 
 ## MCP Tool Catalog
 
@@ -96,6 +116,7 @@ vault/
 | :----------------- | :-------------------------------------------------------------------------------------- |
 | `create_note`      | Creates a new fleeting note in `inbox/` with an auto-generated monotonic 14-digit ID.   |
 | `promote_note`     | Promotes a fleeting note from `inbox/` to `notes/` after full domain policy validation. |
+| `promote_notes`    | Batch-promotes multiple notes from `inbox/` to `notes/` in a single call.               |
 | `demote_note`      | Demotes a note from `notes/` back to `inbox/` for revisions.                            |
 | `archive_note`     | Moves an inactive or deprecated note to `archive/`.                                     |
 | `unarchive_note`   | Restores an archived note strictly to `inbox/` for re-evaluation.                       |
@@ -111,17 +132,20 @@ vault/
 | `update_body`        | Replaces the prose section of a note, preserving H1, links, and glossary.    |
 | `append_body`        | Appends text to the end of the note prose section.                           |
 | `patch_body_pattern` | Replaces text in the note prose matching a regex pattern or literal string.  |
+| `replace_section`    | Replaces only the content under a specific Markdown heading in body prose.   |
 | `update_tags`        | Modifies tags using mode `add`, `remove`, or `replace`.                      |
 | `update_aliases`     | Modifies aliases using mode `add`, `remove`, or `replace`.                   |
 
 ### 3. Block-Level Management
 
-| Tool                   | Description                                                         |
-| :--------------------- | :------------------------------------------------------------------ |
-| `add_note_link`        | Adds a structured wikilink connection to a note's Links section.    |
-| `remove_note_link`     | Removes a wikilink connection from a note's Links section.          |
-| `add_glossary_term`    | Adds a conceptual term and definition to a note's Glossary section. |
-| `remove_glossary_term` | Removes a conceptual term from a note's Glossary section.           |
+| Tool                   | Description                                                               |
+| :--------------------- | :------------------------------------------------------------------------ |
+| `add_note_link`        | Adds a structured wikilink connection to a note's Links section.          |
+| `add_note_links`       | Batch-adds multiple wikilink connections in one atomic write.             |
+| `remove_note_link`     | Removes a wikilink connection from a note's Links section.                |
+| `add_glossary_term`    | Adds a conceptual term and definition to a note's Glossary section.       |
+| `add_glossary_terms`   | Batch-adds multiple conceptual terms and definitions in one atomic write. |
+| `remove_glossary_term` | Removes a conceptual term from a note's Glossary section.                 |
 
 ### 4. Inspection & Graph Tracing
 
@@ -137,6 +161,7 @@ vault/
 | Tool                        | Description                                                                                           |
 | :-------------------------- | :---------------------------------------------------------------------------------------------------- |
 | `audit_note`                | Audits a note against permanent note policy rules and returns actionable diagnostics.                 |
+| `audit_notes`               | Batch-audits multiple notes or an entire folder returning compact diagnostics and depth floor flags.  |
 | `audit_frontmatter`         | Audits frontmatter schema, titles, abstract boundaries, and tags.                                     |
 | `audit_backmatter`          | Audits links block and glossary block density against quality policies.                               |
 | `audit_file_references`     | Detects broken file references across notes in the vault.                                             |
@@ -153,8 +178,6 @@ vault/
 | `sync_read_model`        | Re-scans filesystem notes and canvases and rebuilds the SQLite read model database.      |
 | `create_canvas`          | Creates a new Obsidian JSON Canvas map in `maps/` with nodes and edges.                  |
 
----
-
 ## MCP Resources
 
 | Resource URI                   | Description                                                                         |
@@ -163,8 +186,6 @@ vault/
 | `slipbox://canvases/{name}`    | Direct read access to Obsidian JSON Canvas maps.                                    |
 | `slipbox://vault/health`       | Live vault statistics: total notes, breakdown by folder, total links, orphan count. |
 | `slipbox://vault/taxonomy`     | Frequency-ordered list of all tags currently in use.                                |
-
----
 
 ## CLI Usage
 
@@ -184,31 +205,26 @@ slipbox-mcp --path /path/to/vault --transport sse --host 127.0.0.1 --port 8000
 slipbox-mcp --path /path/to/vault --sync-db
 ```
 
----
+## Vault Kit & Developer Customizations
 
-## Agent Skills & Rules
+Agent rules, skills, and workflows are cleanly split by audience:
 
-The repository provides built-in agent rules and skills to guide AI assistants, coding agents, and knowledge architects when working with Slipbox vaults or contributing to the codebase.
+### Distributable Vault Kit (`vault-kit/`)
 
-### Rules (`rules/`)
+Copy into any Slipbox vault (or bundle as an agent plugin):
 
-Standard guidelines and structural constraints enforced across the vault:
+- [`vault-kit/AGENTS.template.md`](vault-kit/AGENTS.template.md): Ready-to-use vault agent protocol with tool precedence, token-efficiency discipline, and full `PermanentNotePolicy` table.
+- [`vault-kit/agents/slipbox-architect.md`](vault-kit/agents/slipbox-architect.md): Specialist persona for Zettelkasten authoring, deepening, and graph review.
+- [`vault-kit/rules/`](vault-kit/rules/): `slipbox-atomicity.md`, `slipbox-formatting.md`, `slipbox-linking.md`, `slipbox-terminology.md`.
+- [`vault-kit/skills/`](vault-kit/skills/): `slipbox-notes`, `slipbox-mcp`, `slipbox-canvas`, `avoid-ai-writing`.
+- [`vault-kit/workflows/`](vault-kit/workflows/): `slipbox-note-authoring.md`, `slipbox-note-deepening.md`, `slipbox-note-proposal.md`, `slipbox-note-review.md`.
 
-- [`rules/slipbox-atomicity.md`](rules/slipbox-atomicity.md): Enforces the "One Note = One Idea" principle and scope confrontation workflows for compound user requests.
-- [`rules/slipbox-formatting.md`](rules/slipbox-formatting.md): Strict textual, YAML frontmatter, and AST structure requirements for all notes.
-- [`rules/slipbox-linking.md`](rules/slipbox-linking.md): Graph integration rules, link discovery standards, annotated wikilink syntax, and zero-orphan policies.
-- [`rules/slipbox-terminology.md`](rules/slipbox-terminology.md): Conceptual precision, analytical neutrality, definition-before-context structure, and domain vocabulary consistency.
+### Repository Engineering Standards (`.agents/`)
 
-### Skills (`skills/`)
+Internal rules and skills for developing `slipbox-mcp` itself:
 
-Operational workflows and execution playbooks:
-
-- [`skills/slipbox-notes`](skills/slipbox-notes/SKILL.md): Comprehensive workflow for searching, drafting, structuring, linking, and promoting atomic notes in the vault.
-- [`skills/slipbox-mcp`](skills/slipbox-mcp/SKILL.md): Direct reference and execution instructions for the `slipbox-mcp` tools and lifecycle operations.
-- [`skills/slipbox-canvas`](skills/slipbox-canvas/SKILL.md): Design and creation guide for Obsidian Canvas (`maps/*.canvas`) topic maps and visual graphs.
-- [`skills/slipbox-dev`](skills/slipbox-dev/SKILL.md): Developer guide, coding standards, Clean Architecture constraints, and test protocols for developing the MCP server itself.
-
----
+- [`.agents/skills/slipbox-dev/SKILL.md`](.agents/skills/slipbox-dev/SKILL.md): Coding standards, Clean Architecture constraints, and verification commands.
+- [`.agents/rules/`](.agents/rules/): `clean-architecture.md`, `domain-modeling.md`, `ast-parser.md`, `tdd-workflow.md`.
 
 ## Development & Verification
 
