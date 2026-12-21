@@ -7,7 +7,7 @@ from typing import Optional
 
 import typer
 
-from slipbox.interfaces.cli_app.context import build_context
+from slipbox.interfaces.cli.context import build_context
 
 app = typer.Typer(
     name="slipbox-cli",
@@ -28,8 +28,8 @@ def root_callback(
     ctx.obj["as_json"] = as_json
 
 
-from slipbox.interfaces.cli_app.note_commands import note_app  # noqa: E402
-from slipbox.interfaces.cli_app.vault_commands import vault_app  # noqa: E402
+from slipbox.interfaces.cli.commands.note import note_app  # noqa: E402
+from slipbox.interfaces.cli.commands.vault import vault_app  # noqa: E402
 
 app.add_typer(vault_app)
 app.add_typer(note_app)

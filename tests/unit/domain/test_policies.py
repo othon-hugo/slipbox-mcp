@@ -672,4 +672,3 @@ def test_glossary_block_rule_rejects_duplicates_and_warns_missing_cognitive_peg(
     assert "duplicado" in errors[0].message
     assert len(warnings) == 1
     assert "separador mnemonico" in warnings[0].message
-

@@ -12,8 +12,8 @@ from slipbox.application.queries.audit import (
     AuditFrontmatterUseCase,
     AuditNoteUseCase,
 )
-from slipbox.interfaces.cli_app.context import CliContext
-from slipbox.interfaces.cli_app.output import print_error, print_result
+from slipbox.interfaces.cli.context import CliContext
+from slipbox.interfaces.cli.output import print_error, print_result
 
 note_app = typer.Typer(name="note", help="Note inspection and audit commands.", no_args_is_help=True)
 

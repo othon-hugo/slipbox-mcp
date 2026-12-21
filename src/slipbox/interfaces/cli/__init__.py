@@ -1,1 +1,1 @@
-"""Command-line interface package."""
+"""Typer-based administrative CLI interface for Slipbox."""

@@ -32,8 +32,8 @@ dev = [
 ]
 
 [project.scripts]
-slipbox-cli = "slipbox.interfaces.cli_app.app:app"
-slipbox-mcp = "slipbox.interfaces.cli.main:main"
+slipbox-cli = "slipbox.interfaces.cli.app:app"
+slipbox-mcp = "slipbox.interfaces.mcp.entrypoint:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/slipbox"]

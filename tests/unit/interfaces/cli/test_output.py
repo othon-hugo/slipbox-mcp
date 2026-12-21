@@ -6,7 +6,7 @@ import pytest
 import typer
 
 from slipbox.application.dtos import ToolResult
-from slipbox.interfaces.cli_app.output import print_error, print_result
+from slipbox.interfaces.cli.output import print_error, print_result
 
 
 def test_print_result_emits_json_by_default(capsys):

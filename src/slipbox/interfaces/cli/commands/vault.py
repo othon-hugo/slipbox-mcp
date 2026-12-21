@@ -6,9 +6,9 @@ import typer
 
 from slipbox.application.dtos import ToolResult
 from slipbox.application.services.normalization import NormalizeVaultFilenamesUseCase
-from slipbox.interfaces.cli.main import sync_database
-from slipbox.interfaces.cli_app.context import CliContext
-from slipbox.interfaces.cli_app.output import print_error, print_result
+from slipbox.interfaces.cli.context import CliContext
+from slipbox.interfaces.cli.output import print_error, print_result
+from slipbox.interfaces.mcp.entrypoint import sync_database
 
 vault_app = typer.Typer(name="vault", help="Vault-level administrative commands.", no_args_is_help=True)
 

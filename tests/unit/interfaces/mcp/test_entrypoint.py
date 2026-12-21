@@ -10,7 +10,7 @@ import pytest
 
 from slipbox import __version__
 from slipbox.infrastructure.config import SlipboxConfig
-from slipbox.interfaces.cli.main import (
+from slipbox.interfaces.mcp.entrypoint import (
     CliSchema,
     SlipboxArgumentParser,
     create_parser,
