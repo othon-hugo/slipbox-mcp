@@ -3,13 +3,14 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "slipbox-mcp"
+name = "slipbox-mcp-server"
 version = "0.5.0"
 description = "Model Context Protocol (MCP) server and administrative CLI for granular searching, structured editing, and integrity-preserving note management in Zettelkasten knowledge bases."
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [
-    { name = "Othon Hugo" },
+    { name = "Othon H." },
 ]
 keywords = [
     "mcp",
@@ -21,8 +22,9 @@ keywords = [
     "ai-agents",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -62,6 +64,14 @@ slipbox-mcp = "slipbox.interfaces.mcp.entrypoint:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/slipbox"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/slipbox",
+    "/LICENSE",
+    "/README.md",
+    "/pyproject.toml",
+]
 
 [tool.ruff]
 line-length = 240

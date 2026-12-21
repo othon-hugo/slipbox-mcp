@@ -189,6 +189,16 @@ vault/
 
 ## CLI Usage
 
+### Installation
+
+```bash
+# Install from PyPI
+pip install slipbox-mcp-server
+
+# Or run directly with uvx
+uvx --from slipbox-mcp-server slipbox-mcp --path /path/to/vault
+```
+
 ### Running the Server
 
 ```bash
@@ -213,22 +223,22 @@ Agent rules, skills, and workflows are cleanly split by audience:
 
 Copy into any Slipbox vault (or bundle as an agent plugin):
 
-- [`vault-kit/AGENTS.template.md`](vault-kit/AGENTS.template.md): Ready-to-use vault agent protocol with tool precedence, token-efficiency discipline, and full `PermanentNotePolicy` table.
-- [`vault-kit/agents/slipbox-architect.md`](vault-kit/agents/slipbox-architect.md): Specialist persona for Zettelkasten authoring, deepening, and graph review.
-- [`vault-kit/rules/`](vault-kit/rules/): `slipbox-atomicity.md`, `slipbox-formatting.md`, `slipbox-linking.md`, `slipbox-terminology.md`.
-- [`vault-kit/skills/`](vault-kit/skills/): `slipbox-notes`, `slipbox-mcp`, `slipbox-canvas`, `avoid-ai-writing`.
-- [`vault-kit/workflows/`](vault-kit/workflows/): `slipbox-note-authoring.md`, `slipbox-note-deepening.md`, `slipbox-note-proposal.md`, `slipbox-note-review.md`.
+- [`vault-kit/AGENTS.template.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/vault-kit/AGENTS.template.md): Ready-to-use vault agent protocol with tool precedence, token-efficiency discipline, and full `PermanentNotePolicy` table.
+- [`vault-kit/agents/slipbox-architect.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/vault-kit/agents/slipbox-architect.md): Specialist persona for Zettelkasten authoring, deepening, and graph review.
+- [`vault-kit/rules/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/rules): `slipbox-atomicity.md`, `slipbox-formatting.md`, `slipbox-linking.md`, `slipbox-terminology.md`.
+- [`vault-kit/skills/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/skills): `slipbox-notes`, `slipbox-mcp`, `slipbox-canvas`, `avoid-ai-writing`.
+- [`vault-kit/workflows/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/workflows): `slipbox-note-authoring.md`, `slipbox-note-deepening.md`, `slipbox-note-proposal.md`, `slipbox-note-review.md`.
 
 ### Repository Engineering Standards (`.agents/`)
 
 Internal rules and skills for developing `slipbox-mcp` itself:
 
-- [`.agents/skills/slipbox-dev/SKILL.md`](.agents/skills/slipbox-dev/SKILL.md): Coding standards, Clean Architecture constraints, and verification commands.
-- [`.agents/rules/`](.agents/rules/): `clean-architecture.md`, `domain-modeling.md`, `ast-parser.md`, `tdd-workflow.md`.
+- [`.agents/skills/slipbox-dev/SKILL.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/.agents/skills/slipbox-dev/SKILL.md): Coding standards, Clean Architecture constraints, and verification commands.
+- [`.agents/rules/`](https://github.com/othonhugo/slipbox-mcp/tree/main/.agents/rules): `clean-architecture.md`, `domain-modeling.md`, `ast-parser.md`, `tdd-workflow.md`.
 
 ## Development & Verification
 
-Common workflows can be run directly via the [`Makefile`](Makefile) or standard `uv` commands:
+Common workflows can be run directly via the [`Makefile`](https://github.com/othonhugo/slipbox-mcp/blob/main/Makefile) or standard `uv` commands:
 
 ```bash
 # Install / update dependencies
