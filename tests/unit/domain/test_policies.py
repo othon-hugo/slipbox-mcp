@@ -16,6 +16,7 @@ from slipbox.domain.policies import (
     GlossaryBlockRule,
     IdDateConsistencyRule,
     LinkBlockAnchorsRule,
+    NoInlineLinksInBodyRule,
     PermanentNotePolicy,
     PolicyContext,
     ViolationSeverity,
@@ -263,3 +264,350 @@ def test_fleeting_note_policy_emits_warnings_without_blocking() -> None:
     assert len(result.violations) == 0  # Zero blocking errors
     assert len(result.warnings) >= 3  # Warnings emitted for abstract, links, glossary, body length
     assert all(w.severity == ViolationSeverity.WARNING for w in result.warnings)
+
+
+def test_no_inline_links_rule_passes_when_prose_is_clean() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    rule = NoInlineLinksInBodyRule()
+
+    # Act
+    violations = rule.evaluate(note=note, context=context)
+
+    # Assert
+    assert violations == []
+
+
+def test_no_inline_links_rule_rejects_file_and_concept_wikilinks_in_prose() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    prose = "Primeiro paragrafo sem links.\nVeja [[20261221153631.inteligencia-computacional]] para aprofundamento.\nTambem se relaciona com [[Conceito]] na mesma nota."
+    body_with_wikilinks = NoteBody(
+        raw_text=f"# Estado\n\n{prose}",
+        h1_title=note.body.h1_title,
+        h1_subtitle=note.body.h1_subtitle,
+        prose=prose,
+        link_entries=note.body.link_entries,
+        glossary_entries=note.body.glossary_entries,
+    )
+    invalid_note = Note(
+        metadata=note.metadata,
+        body=body_with_wikilinks,
+        slug=note.slug,
+        folder=VaultFolder.NOTES,
+    )
+    rule = NoInlineLinksInBodyRule()
+
+    # Act
+    violations = rule.evaluate(note=invalid_note, context=context)
+
+    # Assert
+    assert len(violations) == 2
+    assert all(v.rule_name == "NoInlineLinksInBodyRule" for v in violations)
+    assert all(v.severity == ViolationSeverity.ERROR for v in violations)
+    assert all(v.field == "body" for v in violations)
+    assert violations[0].rejected_value == "[[20261221153631.inteligencia-computacional]]"
+    assert "linha 2" in violations[0].message
+    assert "add_note_link" in violations[0].suggested_action
+    assert violations[1].rejected_value == "[[Conceito]]"
+    assert "linha 3" in violations[1].message
+
+
+def test_no_inline_links_rule_rejects_internal_and_external_markdown_links() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    prose = "Consulte [outra nota](notas/foo.md) no repositorio.\nReferencia externa em [especificacao oficial](https://example.com/spec)."
+    body_with_md_links = NoteBody(
+        raw_text=f"# Estado\n\n{prose}",
+        h1_title=note.body.h1_title,
+        h1_subtitle=note.body.h1_subtitle,
+        prose=prose,
+        link_entries=note.body.link_entries,
+        glossary_entries=note.body.glossary_entries,
+    )
+    invalid_note = Note(
+        metadata=note.metadata,
+        body=body_with_md_links,
+        slug=note.slug,
+        folder=VaultFolder.NOTES,
+    )
+    rule = NoInlineLinksInBodyRule()
+
+    # Act
+    violations = rule.evaluate(note=invalid_note, context=context)
+
+    # Assert
+    assert len(violations) == 2
+    assert violations[0].rejected_value == "[outra nota](notas/foo.md)"
+    assert "linha 1" in violations[0].message
+    assert violations[1].rejected_value == "[especificacao oficial](https://example.com/spec)"
+    assert "linha 2" in violations[1].message
+
+
+def test_no_inline_links_rule_ignores_fenced_code_inline_code_and_images() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    prose = (
+        "Use `[[20261221153631.exemplo]]` e `[texto](notas/foo.md)` apenas como sintaxe literal.\n\n"
+        "```markdown\n"
+        "- [[20261221153631.inteligencia-computacional]]: Exemplo dentro de bloco cercado\n"
+        "- [link externo](https://example.com)\n"
+        "```\n\n"
+        "![Diagrama de arquitetura](assets/diagram.png)\n"
+    )
+    body_with_code = NoteBody(
+        raw_text=f"# Estado\n\n{prose}",
+        h1_title=note.body.h1_title,
+        h1_subtitle=note.body.h1_subtitle,
+        prose=prose,
+        link_entries=note.body.link_entries,
+        glossary_entries=note.body.glossary_entries,
+    )
+    clean_note = Note(
+        metadata=note.metadata,
+        body=body_with_code,
+        slug=note.slug,
+        folder=VaultFolder.NOTES,
+    )
+    rule = NoInlineLinksInBodyRule()
+
+    # Act
+    violations = rule.evaluate(note=clean_note, context=context)
+
+    # Assert
+    assert violations == []
+
+
+def test_permanent_note_policy_blocks_inline_links_in_prose() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    prose = ("Prosa substancial explicativa sobre o Estado. " * 6) + "Relaciona-se a [[Soberania]]."
+    invalid_note = Note(
+        metadata=note.metadata,
+        body=NoteBody(
+            raw_text=f"# Estado\n\n{prose}",
+            h1_title=note.body.h1_title,
+            h1_subtitle=note.body.h1_subtitle,
+            prose=prose,
+            link_entries=note.body.link_entries,
+            glossary_entries=note.body.glossary_entries,
+        ),
+        slug=note.slug,
+        folder=VaultFolder.NOTES,
+    )
+    policy = PermanentNotePolicy()
+
+    # Act
+    result = policy.evaluate(note=invalid_note, context=context)
+
+    # Assert
+    assert result.is_satisfied is False
+    assert any(v.rule_name == "NoInlineLinksInBodyRule" for v in result.violations)
+
+
+def test_fleeting_note_policy_warns_on_inline_links_without_blocking() -> None:
+    # Arrange
+    note, _ = create_valid_permanent_note()
+    prose = "Rascunho rapido mencionando [[Conceito]] e [referencia](https://example.com)."
+    draft_note = Note(
+        metadata=note.metadata,
+        body=NoteBody(
+            raw_text=f"# Estado\n\n{prose}",
+            h1_title=note.body.h1_title,
+            h1_subtitle=note.body.h1_subtitle,
+            prose=prose,
+            link_entries=[],
+            glossary_entries=[],
+        ),
+        slug=note.slug,
+        folder=VaultFolder.INBOX,
+    )
+    policy = FleetingNotePolicy()
+    context = PolicyContext(target_folder=VaultFolder.INBOX)
+
+    # Act
+    result = policy.evaluate(note=draft_note, context=context)
+
+    # Assert
+    assert result.is_satisfied is True
+    assert len(result.violations) == 0
+    inline_warnings = [w for w in result.warnings if w.rule_name == "NoInlineLinksInBodyRule"]
+    assert len(inline_warnings) == 2
+    assert all(w.severity == ViolationSeverity.WARNING for w in inline_warnings)
+
+
+def test_no_inline_links_rule_passes_when_prose_is_clean() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    rule = NoInlineLinksInBodyRule()
+
+    # Act
+    violations = rule.evaluate(note=note, context=context)
+
+    # Assert
+    assert violations == []
+
+
+def test_no_inline_links_rule_rejects_file_and_concept_wikilinks_in_prose() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    prose = (
+        "Primeiro paragrafo sem links.\n"
+        "Veja [[20261221153631.inteligencia-computacional]] para aprofundamento.\n"
+        "Tambem se relaciona com [[Conceito]] na mesma nota."
+    )
+    body_with_wikilinks = NoteBody(
+        raw_text=f"# Estado\n\n{prose}",
+        h1_title=note.body.h1_title,
+        h1_subtitle=note.body.h1_subtitle,
+        prose=prose,
+        link_entries=note.body.link_entries,
+        glossary_entries=note.body.glossary_entries,
+    )
+    invalid_note = Note(
+        metadata=note.metadata,
+        body=body_with_wikilinks,
+        slug=note.slug,
+        folder=VaultFolder.NOTES,
+    )
+    rule = NoInlineLinksInBodyRule()
+
+    # Act
+    violations = rule.evaluate(note=invalid_note, context=context)
+
+    # Assert
+    assert len(violations) == 2
+    assert all(v.rule_name == "NoInlineLinksInBodyRule" for v in violations)
+    assert all(v.severity == ViolationSeverity.ERROR for v in violations)
+    assert all(v.field == "body" for v in violations)
+    assert violations[0].rejected_value == "[[20261221153631.inteligencia-computacional]]"
+    assert "linha 2" in violations[0].message
+    assert "add_note_link" in violations[0].suggested_action
+    assert violations[1].rejected_value == "[[Conceito]]"
+    assert "linha 3" in violations[1].message
+
+
+def test_no_inline_links_rule_rejects_internal_and_external_markdown_links() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    prose = (
+        "Consulte [outra nota](notas/foo.md) no repositorio.\n"
+        "Referencia externa em [especificacao oficial](https://example.com/spec)."
+    )
+    body_with_md_links = NoteBody(
+        raw_text=f"# Estado\n\n{prose}",
+        h1_title=note.body.h1_title,
+        h1_subtitle=note.body.h1_subtitle,
+        prose=prose,
+        link_entries=note.body.link_entries,
+        glossary_entries=note.body.glossary_entries,
+    )
+    invalid_note = Note(
+        metadata=note.metadata,
+        body=body_with_md_links,
+        slug=note.slug,
+        folder=VaultFolder.NOTES,
+    )
+    rule = NoInlineLinksInBodyRule()
+
+    # Act
+    violations = rule.evaluate(note=invalid_note, context=context)
+
+    # Assert
+    assert len(violations) == 2
+    assert violations[0].rejected_value == "[outra nota](notas/foo.md)"
+    assert "linha 1" in violations[0].message
+    assert violations[1].rejected_value == "[especificacao oficial](https://example.com/spec)"
+    assert "linha 2" in violations[1].message
+
+
+def test_no_inline_links_rule_ignores_fenced_code_inline_code_and_images() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    prose = (
+        "Use `[[20261221153631.exemplo]]` e `[texto](notas/foo.md)` apenas como sintaxe literal.\n\n"
+        "```markdown\n"
+        "- [[20261221153631.inteligencia-computacional]]: Exemplo dentro de bloco cercado\n"
+        "- [link externo](https://example.com)\n"
+        "```\n\n"
+        "![Diagrama de arquitetura](assets/diagram.png)\n"
+    )
+    body_with_code = NoteBody(
+        raw_text=f"# Estado\n\n{prose}",
+        h1_title=note.body.h1_title,
+        h1_subtitle=note.body.h1_subtitle,
+        prose=prose,
+        link_entries=note.body.link_entries,
+        glossary_entries=note.body.glossary_entries,
+    )
+    clean_note = Note(
+        metadata=note.metadata,
+        body=body_with_code,
+        slug=note.slug,
+        folder=VaultFolder.NOTES,
+    )
+    rule = NoInlineLinksInBodyRule()
+
+    # Act
+    violations = rule.evaluate(note=clean_note, context=context)
+
+    # Assert
+    assert violations == []
+
+
+def test_permanent_note_policy_blocks_inline_links_in_prose() -> None:
+    # Arrange
+    note, context = create_valid_permanent_note()
+    prose = ("Prosa substancial explicativa sobre o Estado. " * 6) + "Relaciona-se a [[Soberania]]."
+    invalid_note = Note(
+        metadata=note.metadata,
+        body=NoteBody(
+            raw_text=f"# Estado\n\n{prose}",
+            h1_title=note.body.h1_title,
+            h1_subtitle=note.body.h1_subtitle,
+            prose=prose,
+            link_entries=note.body.link_entries,
+            glossary_entries=note.body.glossary_entries,
+        ),
+        slug=note.slug,
+        folder=VaultFolder.NOTES,
+    )
+    policy = PermanentNotePolicy()
+
+    # Act
+    result = policy.evaluate(note=invalid_note, context=context)
+
+    # Assert
+    assert result.is_satisfied is False
+    assert any(v.rule_name == "NoInlineLinksInBodyRule" for v in result.violations)
+
+
+def test_fleeting_note_policy_warns_on_inline_links_without_blocking() -> None:
+    # Arrange
+    note, _ = create_valid_permanent_note()
+    prose = "Rascunho rapido mencionando [[Conceito]] e [referencia](https://example.com)."
+    draft_note = Note(
+        metadata=note.metadata,
+        body=NoteBody(
+            raw_text=f"# Estado\n\n{prose}",
+            h1_title=note.body.h1_title,
+            h1_subtitle=note.body.h1_subtitle,
+            prose=prose,
+            link_entries=[],
+            glossary_entries=[],
+        ),
+        slug=note.slug,
+        folder=VaultFolder.INBOX,
+    )
+    policy = FleetingNotePolicy()
+    context = PolicyContext(target_folder=VaultFolder.INBOX)
+
+    # Act
+    result = policy.evaluate(note=draft_note, context=context)
+
+    # Assert
+    assert result.is_satisfied is True
+    assert len(result.violations) == 0
+    inline_warnings = [w for w in result.warnings if w.rule_name == "NoInlineLinksInBodyRule"]
+    assert len(inline_warnings) == 2
+    assert all(w.severity == ViolationSeverity.WARNING for w in inline_warnings)

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Final, Protocol
+
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
 from slipbox.domain.enums import VaultFolder
 from slipbox.domain.models import LinkEntry, Note
@@ -15,6 +19,7 @@ MIN_GLOSSARY_ITEMS_DEFAULT: Final[int] = 5
 MIN_PROSE_LENGTH_DEFAULT: Final[int] = 200
 MIN_ABSTRACT_LENGTH_DEFAULT: Final[int] = 100
 MAX_ABSTRACT_LENGTH_DEFAULT: Final[int] = 300
+INLINE_WIKILINK_PATTERN: Final[re.Pattern[str]] = re.compile(r"\[\[([^\[\]\n]+)\]\]")
 
 
 class ViolationSeverity(str, Enum):
@@ -337,6 +342,88 @@ class TagFormatRule:
         return []
 
 
+@dataclass(frozen=True)
+class InlineLinkMatch:
+    """Represents a single inline link occurrence detected in prose."""
+
+    line_number: int
+    snippet: str
+    kind: str
+
+
+class NoInlineLinksInBodyRule:
+    """Rejects wikilinks and Markdown links inside prose outside code blocks and inline code."""
+
+    def __init__(self, advisory_only: bool = False) -> None:
+        self.rule_name: str = "NoInlineLinksInBodyRule"
+        self._advisory_only = advisory_only
+        self._md = MarkdownIt("commonmark")
+
+    def evaluate(self, note: Note, context: PolicyContext) -> list[PolicyViolation]:
+        prose = note.body.prose
+        if not prose or not prose.strip():
+            return []
+
+        severity = ViolationSeverity.WARNING if self._advisory_only else ViolationSeverity.ERROR
+        matches = self._find_inline_links(prose=prose)
+        return [self._build_violation(match=m, severity=severity) for m in matches]
+
+    def _find_inline_links(self, prose: str) -> list[InlineLinkMatch]:
+        tokens = self._md.parse(prose)
+        matches: list[InlineLinkMatch] = []
+        for token in tokens:
+            matches.extend(self._collect_inline_token_links(token=token))
+        return matches
+
+    def _collect_inline_token_links(self, token: Token) -> list[InlineLinkMatch]:
+        if token.type != "inline" or not token.children:
+            return []
+        base_line = (token.map[0] + 1) if token.map else 1
+        return self._scan_inline_children(children=token.children, start_line=base_line)
+
+    def _scan_inline_children(self, children: list[Token], start_line: int) -> list[InlineLinkMatch]:
+        matches: list[InlineLinkMatch] = []
+        current_line = start_line
+        idx = 0
+        while idx < len(children):
+            child = children[idx]
+            if child.type in ("softbreak", "hardbreak"):
+                current_line += 1
+            elif child.type == "link_open":
+                link_match, idx = self._consume_markdown_link(children=children, start_index=idx, line_number=current_line)
+                matches.append(link_match)
+            elif child.type == "text":
+                matches.extend(self._extract_wikilinks(text=child.content, line_number=current_line))
+            idx += 1
+        return matches
+
+    def _consume_markdown_link(self, children: list[Token], start_index: int, line_number: int) -> tuple[InlineLinkMatch, int]:
+        href = str(children[start_index].attrGet("href") or "")
+        label_parts: list[str] = []
+        idx = start_index + 1
+        while idx < len(children) and children[idx].type != "link_close":
+            if children[idx].content:
+                label_parts.append(children[idx].content)
+            idx += 1
+        label = "".join(label_parts)
+        snippet = f"[{label}]({href})"
+        return InlineLinkMatch(line_number=line_number, snippet=snippet, kind="markdown_link"), idx
+
+    def _extract_wikilinks(self, text: str, line_number: int) -> list[InlineLinkMatch]:
+        return [InlineLinkMatch(line_number=line_number, snippet=match.group(0), kind="wikilink") for match in INLINE_WIKILINK_PATTERN.finditer(text)]
+
+    def _build_violation(self, match: InlineLinkMatch, severity: ViolationSeverity) -> PolicyViolation:
+        link_label = "Wikilink" if match.kind == "wikilink" else "Link Markdown"
+        return PolicyViolation(
+            rule_name=self.rule_name,
+            field="body",
+            rejected_value=match.snippet,
+            message=(f"{link_label} inline detectado no corpo da prosa na linha {match.line_number}: '{match.snippet}'. Links devem residir exclusivamente no backmatter (%% link-block ou %% glossary-block)."),
+            severity=severity,
+            suggested_action="Remova o link inline mantendo apenas texto simples na prosa e adicione a conexao em %% link-block via add_note_link.",
+        )
+
+
 class PermanentNotePolicy:
     """Strict gatekeeper policy for permanent notes in notes/."""
 
@@ -350,6 +437,7 @@ class PermanentNotePolicy:
             LinkBlockAnchorsRule(min_links=MIN_LINKS_DEFAULT),
             GlossaryBlockRule(min_items=MIN_GLOSSARY_ITEMS_DEFAULT),
             BodyLengthRule(min_chars=MIN_PROSE_LENGTH_DEFAULT),
+            NoInlineLinksInBodyRule(),
             TagFormatRule(),
         ]
 
@@ -388,6 +476,7 @@ class FleetingNotePolicy:
             LinkBlockAnchorsRule(min_links=MIN_LINKS_DEFAULT, advisory_only=True),
             GlossaryBlockRule(min_items=MIN_GLOSSARY_ITEMS_DEFAULT, advisory_only=True),
             BodyLengthRule(min_chars=MIN_PROSE_LENGTH_DEFAULT, advisory_only=True),
+            NoInlineLinksInBodyRule(advisory_only=True),
         ]
 
     def evaluate(self, note: Note, context: PolicyContext) -> PolicyEvaluationResult:

@@ -178,3 +178,58 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     health_content = await server.read_resource("slipbox://vault/health")
     parsed_health = json.loads(health_content[0].content)
     assert "total_notes" in parsed_health
+
+
+@pytest.mark.asyncio
+async def test_mcp_backmatter_only_links_invariant_e2e(tmp_path: Path) -> None:
+    # Arrange
+    config = SlipboxConfig(vault_root=tmp_path / "invariant_vault")
+    server = create_mcp_server(config=config)
+
+    prose_with_inline = ("Prosa tecnica detalhada sobre arquitetura de software e sistemas distribuidos. " * 4) + "Veja [[20261221153631.inteligencia-computacional]] e [guia](notas/foo.md)."
+    links = {f"Conceito {i}": f"Relacao conceitual {i}." for i in range(5)}
+    glossary = {f"Termo {i}": f"Definicao objetiva do termo {i}." for i in range(5)}
+
+    # Act 1: create_note with inline links -> succeeds with advisory warnings
+    create_call = await server.call_tool(
+        "create_note",
+        {
+            "title": "Arquitetura Modular",
+            "abstract": "Nota permanente de teste verificando que links inline na prosa sao bloqueados na promocao e auditados corretamente.",
+            "body": prose_with_inline,
+            "language": "pt",
+            "tags": ["arquitetura"],
+            "link_block": links,
+            "glossary_block": glossary,
+        },
+    )
+    assert not create_call.is_error
+    create_res = create_call.structured_content
+    assert create_res["success"] is True
+    assert any("NoInlineLinksInBodyRule" in w for w in create_res["warnings"])
+    note_id = create_res["data"]["id"]
+
+    # Act 2: audit_note and audit_backmatter report violations; promote_note blocks
+    audit_call = await server.call_tool("audit_note", {"identifier": note_id})
+    assert audit_call.structured_content["data"]["is_satisfied"] is False
+    assert any(v["rule"] == "NoInlineLinksInBodyRule" for v in audit_call.structured_content["data"]["violations"])
+
+    back_call = await server.call_tool("audit_backmatter", {"identifier": note_id})
+    assert back_call.structured_content["data"]["inline_links_in_body_count"] == 2
+
+    promote_blocked = await server.call_tool("promote_note", {"identifier": note_id})
+    assert promote_blocked.structured_content["success"] is False
+    assert any(e["rule"] == "NoInlineLinksInBodyRule" for e in promote_blocked.structured_content["validation_errors"])
+
+    # Act 3: clean prose (keeping code examples with wikilinks) -> audit passes and promote succeeds
+    clean_prose = ("Prosa tecnica detalhada sobre arquitetura de software e sistemas distribuidos. " * 4) + "Sintaxe literal em codigo inline `[[Conceito]]`.\n\n" + "```markdown\n[[20261221153631.inteligencia-computacional]]\n```"
+    update_call = await server.call_tool("update_body", {"identifier": note_id, "new_body": clean_prose})
+    assert update_call.structured_content["success"] is True
+    assert update_call.structured_content["warnings"] == []
+
+    audit_clean = await server.call_tool("audit_note", {"identifier": note_id})
+    assert audit_clean.structured_content["data"]["is_satisfied"] is True
+
+    promote_ok = await server.call_tool("promote_note", {"identifier": note_id})
+    assert promote_ok.structured_content["success"] is True
+    assert promote_ok.structured_content["data"]["folder"] == "notes"

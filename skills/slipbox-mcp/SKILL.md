@@ -58,9 +58,9 @@ Do **NOT** use this skill for:
 | `update_title`       | Updates frontmatter title and H1 without changing slug      | `identifier`, `new_title`              |
 | `update_subtitle`    | Updates or removes H1 subtitle                              | `identifier`, `new_subtitle`           |
 | `update_abstract`    | Updates abstract with 100-300 character boundary validation | `identifier`, `new_abstract`           |
-| `update_body`        | Replaces note body prose preserving H1 and backmatter       | `identifier`, `new_body`               |
-| `append_body`        | Appends text to end of prose section                        | `identifier`, `text_to_append`         |
-| `patch_body_pattern` | Regex search-and-replace within body prose                  | `identifier`, `pattern`, `replacement` |
+| `update_body`        | Replaces note body prose preserving H1 and backmatter (warns on inline links) | `identifier`, `new_body`               |
+| `append_body`        | Appends text to end of prose section (warns on inline links)                  | `identifier`, `text_to_append`         |
+| `patch_body_pattern` | Regex search-and-replace within body prose (warns on inline links)            | `identifier`, `pattern`, `replacement` |
 | `update_tags`        | Modifies tags (`add`, `remove`, `replace`)                  | `identifier`, `tags`, `mode`           |
 | `update_aliases`     | Modifies aliases (`add`, `remove`, `replace`)               | `identifier`, `aliases`, `mode`        |
 
@@ -86,9 +86,9 @@ Do **NOT** use this skill for:
 
 | Tool                    | Purpose                                                 | Key Arguments                                 |
 | :---------------------- | :------------------------------------------------------ | :-------------------------------------------- |
-| `audit_note`            | Audits note against PermanentNotePolicy specifications  | `identifier`                                  |
-| `audit_frontmatter`     | Validates frontmatter fields, titles, and abstract      | `identifier`                                  |
-| `audit_backmatter`      | Validates link and glossary block density               | `identifier`                                  |
+| `audit_note`            | Audits note against PermanentNotePolicy (including zero inline links in body prose) | `identifier`                                  |
+| `audit_frontmatter`     | Validates frontmatter fields, titles, and abstract                                  | `identifier`                                  |
+| `audit_backmatter`      | Validates link/glossary block density and checks for inline links leaking in prose  | `identifier`                                  |
 | `audit_file_references` | Identifies broken or unresolved file references         | `folder` (`all`, `inbox`, `notes`, `archive`) |
 | `normalize_note`        | Standardizes whitespace, frontmatter, and AST structure | `identifier`                                  |
 
@@ -124,6 +124,8 @@ Do **NOT** use this skill for:
    - At least 5 glossary terms in the Glossary block.
    - Abstract between 100 and 300 characters.
    - Body prose of at least 200 characters.
-3. **Strict Unarchive Invariant**: `unarchive_note` ALWAYS restores notes to `inbox/`. To move back to `notes/`, run `promote_note`.
-4. **Normalized Relative Paths**: Never use absolute filesystem paths in wikilinks or database records. Always use relative paths normalized from the vault root (e.g. `notes/20260530121554.estado.md`).
-5. **No Emojis**: Absolute zero emojis in notes, frontmatter, commit messages, or responses.
+   - Zero inline wikilinks (`[[...]]`) or Markdown links (`[text](destination)`) in body prose outside fenced/indented code blocks and inline code spans (`NoInlineLinksInBodyRule`).
+3. **Backmatter-Only Links Invariant**: All note connections and conceptual references MUST reside exclusively in `%% link-block` and `%% glossary-block`. Body prose must refer to concepts in plain text only. Mutation tools (`create_note`, `update_body`, `append_body`, `patch_body_pattern`, `normalize_note`) emit advisory warnings when inline links appear in prose, while `audit_note`, `audit_backmatter`, and `promote_note` report violations and block promotion.
+4. **Strict Unarchive Invariant**: `unarchive_note` ALWAYS restores notes to `inbox/`. To move back to `notes/`, run `promote_note`.
+5. **Normalized Relative Paths**: Never use absolute filesystem paths in wikilinks or database records. Always use relative paths normalized from the vault root (e.g. `notes/20260530121554.estado.md`).
+6. **No Emojis**: Absolute zero emojis in notes, frontmatter, commit messages, or responses.

@@ -130,3 +130,52 @@ def test_normalize_vault_filenames_renames_files_and_updates_references(tmp_path
     # Check canvas updated file reference
     canvas_data = json.loads(canvas_path.read_text(encoding="utf-8"))
     assert canvas_data["nodes"][0]["file"] == "inbox/20260530121915.administracao-publica.md"
+
+
+def test_normalize_note_use_case_preserves_inline_links_and_warns(tmp_path: Path) -> None:
+    from slipbox.application.services.normalization import NormalizeNoteUseCase
+    from slipbox.infrastructure.config import SlipboxConfig
+    from slipbox.infrastructure.filesystem.repository import FilesystemNoteRepository
+    from slipbox.infrastructure.parser.engine import AstEngine
+    from slipbox.infrastructure.parser.serializer import AstSerializer
+
+    # Arrange
+    config = SlipboxConfig(vault_root=tmp_path / "vault")
+    config.ensure_vault_structure()
+    repo = FilesystemNoteRepository(config=config, parser=AstEngine(), serializer=AstSerializer())
+    metadata = NoteMetadata(
+        id=NoteId(value="20260530121554"),
+        title="Estado",
+        abstract=NoteAbstract(value="A" * 120),
+        date=TimestampDate(value="2026-05-30 12:15:54"),
+        language=SupportedLanguage.PT,
+        tags=[Tag(value="direito")],
+        alias=[],
+    )
+    prose = "Prosa com [[Conceito]] inline.\n\n\n\nSegundo paragrafo."
+    note = Note(
+        metadata=metadata,
+        body=NoteBody(
+            raw_text=f"# Estado\n\n{prose}",
+            h1_title="Estado",
+            h1_subtitle=None,
+            prose=prose,
+            link_entries=[],
+            glossary_entries=[],
+        ),
+        slug=Slug(value="estado"),
+        folder=VaultFolder.INBOX,
+    )
+    repo.save(note=note)
+    use_case = NormalizeNoteUseCase(note_repository=repo)
+
+    # Act
+    result = use_case.execute(identifier="20260530121554")
+
+    # Assert: non-destructive on prose inline links, diagnostic warning emitted
+    assert result.success is True
+    assert any("NoInlineLinksInBodyRule" in w for w in result.warnings)
+    reloaded = repo.find_by_id(note_id=NoteId(value="20260530121554"))
+    assert reloaded is not None
+    assert "[[Conceito]]" in reloaded.body.prose
+    assert "\n\n\n" not in reloaded.body.prose

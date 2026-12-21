@@ -1,5 +1,5 @@
 ---
-name: note-proposal
+name: slipbox-note-proposal
 description: Workflow for understanding user domain goals, auditing vault coverage, proposing structured concept graphs, and presenting actionable roadmaps.
 ---
 
@@ -21,6 +21,7 @@ This workflow guides agents in scoping new study tracks or technical domains, id
 ## Stage 2: Vault Pre-Reconnaissance & Inventory Census
 
 Before presenting any proposal, run a systematic audit of the current vault state:
+
 1. **Existing Permanent Notes (`notes/`)**: Inventory all mastered concepts in the domain.
 2. **Fleeting Notes in Inbox (`inbox/`)**: Identify existing drafts that should be qualified and promoted rather than recreated.
 3. **Knowledge Gaps**: Identify missing prerequisite models, specialized mechanisms, and downstream applications.
@@ -32,6 +33,7 @@ Before presenting any proposal, run a systematic audit of the current vault stat
 The proposal presented to the user MUST contain two complementary structural views:
 
 ### 3.1 View A: Conceptual Topology Diagram (Mermaid)
+
 Provide a bird's-eye architectural view showing dependency flows, component hierarchies, and execution phases. All node labels and edge labels must strictly use double quotes.
 
 ```mermaid
@@ -47,10 +49,11 @@ flowchart TD
 ```
 
 ### 3.2 View B: Comprehensive Markdown Domain Table
+
 Provide a granular matrix detailing every proposed note, its current status, atomic scope, and recommended action.
 
-| Conceito / Título | Categoria / Eixo | Status no Cofre | Escopo Atômico Proposto | Ação Recomendada |
-| :--- | :--- | :--- | :--- | :--- |
+| Conceito / Título    | Categoria / Eixo          | Status no Cofre                                           | Escopo Atômico Proposto                                          | Ação Recomendada                   |
+| :------------------- | :------------------------ | :-------------------------------------------------------- | :--------------------------------------------------------------- | :--------------------------------- |
 | **Nome do Conceito** | Teórico / Mecanismo / MOC | `Permanente (notes/)` / `Rascunho (inbox/)` / `Nova Nota` | Resumo de 1 frase definindo a fronteira conceitual única da nota | Promover / Enriquecer / Criar Nova |
 
 ---
@@ -58,6 +61,7 @@ Provide a granular matrix detailing every proposed note, its current status, ato
 ## Stage 4: Actionable Roadmap & Decision Tree
 
 Conclude the proposal by giving the user clear, structured pathways forward:
+
 - **Path 1 (Top-Down / Architectural)**: Author or update the Topic Map of Content (MOC / Canvas) first, establishing the global framework before drilling into leaf notes.
 - **Path 2 (Bottom-Up / Foundational)**: Author foundational prerequisite notes first, building the ground truth before synthesizing higher-level abstractions.
 - **Path 3 (Inbox Qualification)**: Focus first on auditing and promoting pending inbox drafts before generating new files.

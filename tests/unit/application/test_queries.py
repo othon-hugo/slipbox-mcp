@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from slipbox.application.queries.audit import AuditNoteUseCase
+from slipbox.application.queries.audit import AuditBackmatterUseCase, AuditNoteUseCase
 from slipbox.application.queries.inspection import InspectNoteUseCase
 from slipbox.domain.enums import SupportedLanguage, VaultFolder
 from slipbox.domain.models import (
@@ -100,3 +100,42 @@ def test_audit_note_evaluates_compliance(tmp_path: Path) -> None:
     # Note has only 1 link and 1 glossary term, so it shouldn't satisfy PermanentNotePolicy
     assert result.data["is_satisfied"] is False
     assert len(result.data["violations"]) > 0
+
+
+def test_audit_note_and_backmatter_detect_inline_links_in_prose(tmp_path: Path) -> None:
+    # Arrange
+    note_repo, _query_service, note = setup_query_env(tmp_path)
+    prose = "Prosa com wikilink [[20261221153631.inteligencia-computacional]] e link [externo](https://example.com), mas ignora `[[inline-code]]`.\n\n```markdown\n[[fenced-code-link]]\n```\n"
+    dirty_note = Note(
+        metadata=note.metadata,
+        body=NoteBody(
+            raw_text=f"# Estado: Teoria\n\n{prose}",
+            h1_title=note.body.h1_title,
+            h1_subtitle=note.body.h1_subtitle,
+            prose=prose,
+            link_entries=note.body.link_entries,
+            glossary_entries=note.body.glossary_entries,
+        ),
+        slug=note.slug,
+        folder=note.folder,
+    )
+    note_repo.save(note=dirty_note)
+
+    audit_note_uc = AuditNoteUseCase(note_repository=note_repo)
+    audit_back_uc = AuditBackmatterUseCase(note_repository=note_repo)
+
+    # Act
+    note_res = audit_note_uc.execute(identifier="20260530121554")
+    back_res = audit_back_uc.execute(identifier="20260530121554")
+
+    # Assert
+    assert note_res.success is True
+    assert note_res.data is not None
+    inline_violations = [v for v in note_res.data["violations"] if v["rule"] == "NoInlineLinksInBodyRule"]
+    assert len(inline_violations) == 2
+
+    assert back_res.success is True
+    assert back_res.data is not None
+    assert back_res.data["inline_links_in_body_count"] == 2
+    body_issues = [i for i in back_res.data["issues"] if i["section"] == "body"]
+    assert len(body_issues) == 2

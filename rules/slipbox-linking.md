@@ -16,7 +16,16 @@ Before authoring any note or establishing links, the agent must perform reconnai
 
 ---
 
-## 2. Wikilink Syntax Standards
+## 2. Backmatter-Only Links Invariant
+
+All wikilinks (`[[...]]`) and Markdown links (`[text](destination)`) are strictly prohibited inside the body prose (everything before `%% link-block` / `%% glossary-block`), except when quoted literally inside fenced/indented code blocks or inline code spans (`` `...` ``).
+
+- **In Prose**: Refer to concepts using clean plain text only.
+- **In Backmatter**: Register every note connection in `%% link-block` via `add_note_link` and every conceptual term definition in `%% glossary-block` via `add_glossary_term`.
+
+---
+
+## 3. Wikilink Syntax Standards
 
 Every link in the knowledge graph falls into one of two categories:
 
@@ -27,7 +36,7 @@ Every link in the knowledge graph falls into one of two categories:
 
 ---
 
-## 3. Annotated Relationship Law in `link-block`
+## 4. Annotated Relationship Law in `link-block`
 
 Every entry in `%% link-block` must be formatted as:
 `- [[target]]: <One substantive sentence explaining the conceptual relationship>`
@@ -61,16 +70,16 @@ Every entry in `%% link-block` must be formatted as:
 
 ---
 
-## 4. Zero-Orphan Rule for Permanent Notes
+## 5. Zero-Orphan Rule for Permanent Notes
 
 An orphan is a note with zero incoming and zero outgoing links.
 
-- **Promotion Invariant**: No fleeting note in `inbox/` may be promoted to `notes/` without at least **one outgoing conceptual link** in its `link-block` or body text.
-- **Bidirectional Weaving**: Whenever possible, connect new notes reciprocally using `link_notes(source, target, description, bidirectional=True)` so existing notes point back to the new entry.
+- **Promotion Invariant**: No fleeting note in `inbox/` may be promoted to `notes/` without at least **five outgoing conceptual links** in its `%% link-block` and **zero inline links** in its body prose.
+- **Bidirectional Weaving**: Whenever possible, connect new notes reciprocally using `add_note_link(identifier, target, description, bidirectional=True)` so existing notes point back to the new entry.
 
 ---
 
-## 5. Scenarios: Good vs. Bad LLM Linking
+## 6. Scenarios: Good vs. Bad LLM Linking
 
 ### Scenario 1: Authoring a Note on a Specialized Concept
 

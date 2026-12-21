@@ -63,7 +63,13 @@ Maintain strict semantic separation between adjacent conceptual categories:
 
 ---
 
-## 4. Glossary Block Specification (`glossary-block`)
+## 4. Plain-Text Terminology in Prose & Backmatter-Only Links
+
+Conceptual terms referenced in the body prose must be written strictly as **plain text** (never as inline wikilinks `[[...]]` or inline Markdown links `[text](destination)`), except when illustrating syntax inside fenced code blocks or inline code spans. All graph connections and term definitions belong exclusively in `%% link-block` and `%% glossary-block`.
+
+---
+
+## 5. Glossary Block Specification (`glossary-block`)
 
 Every entry in `%% glossary-block` must deliver two distinct elements:
 

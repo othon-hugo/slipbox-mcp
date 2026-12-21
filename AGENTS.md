@@ -90,8 +90,8 @@ Never author a note in a vacuum. Before drafting:
 2. **Mandatory Criteria for Promotion (`promote_note` to `notes/`)**:
    - `id`: 14-digit monotonic timestamp (`YYYYMMDDHHMMSS`) matching the creation `date`.
    - `abstract`: Self-contained summary validated strictly between **100 and 300 characters**.
-   - `body`: Substantive prose (MCP technical minimum: $\ge 200$ characters; architectural reference target: $\ge 8,000$ characters).
-   - `link_block`: At least **5 conceptual wikilinks** with explicit relationship descriptions.
+   - `body`: Substantive prose (MCP technical minimum: $\ge 200$ characters; architectural reference target: $\ge 8,000$ characters) with **zero inline wikilinks (`[[...]]`) or Markdown links (`[text](destination)`)** outside fenced/indented code blocks and inline code spans (`NoInlineLinksInBodyRule`).
+   - `link_block`: At least **5 conceptual wikilinks** with explicit relationship descriptions (all note connections must reside exclusively in backmatter).
    - `glossary_block`: At least **5 technical terms** with definitions and cognitive pegs.
    - Pre-flight compliance: Run `audit_note` before executing `promote_note`.
 

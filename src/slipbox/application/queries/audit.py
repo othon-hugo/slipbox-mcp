@@ -7,13 +7,14 @@ from typing import TYPE_CHECKING
 from slipbox.application.dtos import ToolResult, resolve_note_identifier
 from slipbox.domain.enums import FolderScope
 from slipbox.domain.policies import (
+    NoInlineLinksInBodyRule,
     PermanentNotePolicy,
     PolicyContext,
 )
 from slipbox.domain.value_objects import NoteId
 
 if TYPE_CHECKING:
-    from slipbox.domain.models import NoteMetadata
+    from slipbox.domain.models import Note, NoteMetadata
     from slipbox.domain.repositories import NoteRepository
     from slipbox.infrastructure.database.query_service import SQLiteQueryService
 
@@ -137,10 +138,11 @@ class AuditFrontmatterUseCase:
 
 
 class AuditBackmatterUseCase:
-    """Use case for auditing links and glossary blocks."""
+    """Use case for auditing links, glossary blocks, and prose inline-link leakage."""
 
     def __init__(self, note_repository: NoteRepository) -> None:
         self._note_repository = note_repository
+        self._inline_links_rule = NoInlineLinksInBodyRule()
 
     def execute(self, identifier: str) -> ToolResult:
         try:
@@ -154,6 +156,34 @@ class AuditBackmatterUseCase:
                 actionable_hint=str(exc),
             )
 
+        issues = self._collect_backmatter_issues(note=note)
+        inline_violations = self._inline_links_rule.evaluate(
+            note=note,
+            context=PolicyContext(target_folder=note.folder),
+        )
+        for violation in inline_violations:
+            issues.append(
+                {
+                    "section": "body",
+                    "rule": violation.rule_name,
+                    "issue": violation.message,
+                    "suggested_action": violation.suggested_action,
+                }
+            )
+
+        return ToolResult(
+            success=True,
+            data={
+                "id": note.metadata.id.value,
+                "slug": note.slug.value,
+                "links_count": len(note.body.link_entries),
+                "glossary_count": len(note.body.glossary_entries),
+                "inline_links_in_body_count": len(inline_violations),
+                "issues": issues,
+            },
+        )
+
+    def _collect_backmatter_issues(self, note: Note) -> list[dict[str, str]]:
         issues: list[dict[str, str]] = []
         if len(note.body.link_entries) < 5:
             issues.append(
@@ -171,16 +201,7 @@ class AuditBackmatterUseCase:
                 }
             )
 
-        return ToolResult(
-            success=True,
-            data={
-                "id": note.metadata.id.value,
-                "slug": note.slug.value,
-                "links_count": len(note.body.link_entries),
-                "glossary_count": len(note.body.glossary_entries),
-                "issues": issues,
-            },
-        )
+        return issues
 
 
 class AuditFileReferencesUseCase:

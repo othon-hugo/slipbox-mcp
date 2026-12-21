@@ -12,9 +12,22 @@ from slipbox.application.dtos import (
 )
 from slipbox.domain.enums import AliasUpdateMode, TagUpdateMode
 from slipbox.domain.models import Note, NoteBody, NoteMetadata
+from slipbox.domain.policies import NoInlineLinksInBodyRule, PolicyContext
 from slipbox.domain.repositories import NoteRepository
 from slipbox.domain.value_objects import NoteAbstract, Tag
 from slipbox.infrastructure.database.projector import SQLiteEventProjector
+
+
+def _collect_inline_link_warnings(note: Note) -> tuple[list[str], str | None]:
+    """Evaluates prose for inline links and returns advisory warnings without blocking."""
+    rule = NoInlineLinksInBodyRule(advisory_only=True)
+    violations = rule.evaluate(note=note, context=PolicyContext(target_folder=note.folder))
+    if not violations:
+        return [], None
+
+    warnings = [f"[{v.rule_name}] {v.message}" for v in violations]
+    hint = "Links inline detectados no corpo da prosa. Remova-os mantendo apenas texto simples e registre as conexoes em %% link-block via add_note_link."
+    return warnings, hint
 
 
 class UpdateTitleUseCase:
@@ -169,8 +182,14 @@ class UpdateBodyUseCase:
         )
         self._repo.save(note=updated_note)
         self._projector.project_note(note=updated_note)
+        warnings, hint = _collect_inline_link_warnings(note=updated_note)
 
-        return ToolResult(success=True, data=NoteDTO.from_model(note=updated_note))
+        return ToolResult(
+            success=True,
+            data=NoteDTO.from_model(note=updated_note),
+            warnings=warnings,
+            actionable_hint=hint,
+        )
 
 
 class AppendBodyUseCase:
@@ -203,8 +222,14 @@ class AppendBodyUseCase:
         )
         self._repo.save(note=updated_note)
         self._projector.project_note(note=updated_note)
+        warnings, hint = _collect_inline_link_warnings(note=updated_note)
 
-        return ToolResult(success=True, data=NoteDTO.from_model(note=updated_note))
+        return ToolResult(
+            success=True,
+            data=NoteDTO.from_model(note=updated_note),
+            warnings=warnings,
+            actionable_hint=hint,
+        )
 
 
 class PatchBodyPatternUseCase:
@@ -243,8 +268,14 @@ class PatchBodyPatternUseCase:
         )
         self._repo.save(note=updated_note)
         self._projector.project_note(note=updated_note)
+        warnings, hint = _collect_inline_link_warnings(note=updated_note)
 
-        return ToolResult(success=True, data=NoteDTO.from_model(note=updated_note))
+        return ToolResult(
+            success=True,
+            data=NoteDTO.from_model(note=updated_note),
+            warnings=warnings,
+            actionable_hint=hint,
+        )
 
 
 class UpdateTagsUseCase:

@@ -134,7 +134,7 @@ flowchart TD
    - Search frontmatter `title` and `alias` fields. Concepts often exist under alternate names (e.g., searching for `MEPA` should reveal `Máquina Espaço-Pilha de Alocação`).
 3. **Tier 3: Full-Text Keyword Search**
    - Use MCP `search_notes(query="...", folder="all")` or ripgrep across the vault for core domain terminology.
-   - Inspect surrounding sentences in existing notes where the term appears as plain text to see if it should become a `[[wikilink]]`.
+   - Inspect surrounding sentences in existing notes where the term appears as plain text to see if a formal connection should be registered in `%% link-block` via `add_note_link` (keeping plain text in the body prose).
 4. **Tier 4: Graph Topology Inspection**
    - If related notes are found, check their backlinks (`links_to`) and outgoing links (`links_from`) using `search_notes`.
    - Identify which existing notes will need to link to your new note once created (reciprocal graph weaving).
@@ -202,11 +202,26 @@ When analyzing prospective links for a note, evaluate these five conceptual axes
 
 ### Link Syntax Discipline
 
-- **Existing Vault Notes**: Must use the canonical identifier format: `[[YYYYMMDDHHMMSS.slug]]` (e.g., `[[20260530121554.estado]]`).
-- **Emerging / Uncreated Concepts**: Use concept placeholders: `[[Title Case Concept Name]]` (e.g., `[[Soberania Estatal]]`). This signals future atomic notes waiting to be authored.
+- **Backmatter-Only Links Invariant**: Wikilinks (`[[...]]`) and Markdown links (`[text](destination)`) are **strictly forbidden inside the body prose** (everything between `# H1` and the backmatter delimiters), except when quoted literally inside fenced code blocks (` ``` `) or inline code spans (`` `...` ``). In narrative prose, referenced concepts must appear exclusively as plain text; all note connections and glossary references reside strictly in `%% link-block` and `%% glossary-block`.
+- **Existing Vault Notes**: Must use the canonical identifier format inside `%% link-block`: `[[YYYYMMDDHHMMSS.slug]]` (e.g., `[[20260530121554.estado]]`).
+- **Emerging / Uncreated Concepts**: Use concept placeholders inside `%% link-block` or `%% glossary-block`: `[[Title Case Concept Name]]` (e.g., `[[Soberania Estatal]]`). This signals future atomic notes waiting to be authored.
 - **Annotated Relationship Law**: Every link in `%% link-block` must be followed by a colon and **exactly one substantive, self-contained sentence** explaining the precise nature of the connection.
 
 ### Linking Scenarios: Good vs. Bad Behavior
+
+#### Scenario 0: Prose Purity (Backmatter-Only Links)
+
+- **Bad (Inline Wikilinks or Markdown Links in Prose)**:
+  > _"O mecanismo de [[20260530121554.estado]] depende da [Soberania](notes/soberania.md) para exercer jurisdição territorial."_
+- **Good (Plain Text in Prose + Structured Backmatter Connection)**:
+  > _"O Estado depende da soberania para exercer jurisdição territorial."_
+  >
+  > ```markdown
+  > %% link-block
+  > - [[20260530121554.estado]]: Sovereign political entity exercising territorial jurisdiction
+  > - [[Soberania Estatal]]: Legal attribute conferring supreme internal command and independent external representation
+  > %%
+  > ```
 
 #### Scenario 1: Link Descriptions
 
@@ -464,6 +479,7 @@ Before presenting any finished note or completing a note promotion, verify every
 - [ ] **Prose Quality**: Is the note written in continuous, reasoned paragraphs rather than bulleted summaries?
 - [ ] **Mermaid Syntax**: Are all node and edge labels wrapped in double quotes `["..."]`?
 - [ ] **Column 0 Delimiters**: Do `%% link-block` and `%% glossary-block` start strictly at column 0 without indentation?
+- [ ] **Backmatter-Only Links**: Is the body prose completely free of inline wikilinks (`[[...]]`) and Markdown links (`[text](dest)`) outside fenced code blocks and inline code spans, with all connections placed exclusively in `%% link-block` and `%% glossary-block`?
 - [ ] **Link Integrity**: Does `link-block` contain explicit one-sentence relational descriptions, using canonical IDs for existing notes?
 - [ ] **Glossary Quality**: Does every glossary entry provide an objective definition plus a memorable mental model?
 - [ ] **Depth Floor**: Does the note reach the minimum 8,000 character floor with substantive content?

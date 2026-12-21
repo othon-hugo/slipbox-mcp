@@ -1,5 +1,5 @@
 ---
-name: note-review
+name: slipbox-note-review
 description: Workflow for rigorous vault audits, automated tool checks, analytical neutrality scans, expository ordering verification, and ontological reconciliation.
 ---
 
@@ -34,7 +34,8 @@ flowchart TD
 ## Stage 2: Analytical Neutrality Verification
 
 Review the prose to identify and eliminate subjective, emotional, or evaluative adjectives:
-- **Banned Words List**: *importante, poderoso, robusto, eficiente, moderno, avançado, crucial, indispensável, transformador, perfeito, revolucionário.*
+
+- **Banned Words List**: _importante, poderoso, robusto, eficiente, moderno, avançado, crucial, indispensável, transformador, perfeito, revolucionário._
 - **Correction Standard**: Replace praise with verifiable characteristics, asymptotic complexity, statutory articles, or quantitative benchmarks.
 
 ---
@@ -42,7 +43,8 @@ Review the prose to identify and eliminate subjective, emotional, or evaluative 
 ## Stage 3: Expository Ordering Verification
 
 Verify that the note strictly adheres to **Definition Before Context**:
-- Does the opening paragraph answer *"What is this?"* without mentioning purpose, history, or comparisons?
+
+- Does the opening paragraph answer _"What is this?"_ without mentioning purpose, history, or comparisons?
 - Are structural components enumerated before explaining interactions?
 - Are external relations, utility, and historical origin placed strictly after the internal mechanism?
 
@@ -59,6 +61,7 @@ Verify that the note strictly adheres to **Definition Before Context**:
 ## Stage 5: Promotion & Model Synchronization
 
 Once all audits pass with zero violations:
+
 1. Call `promote_note(identifier)` to move the note from `inbox/` to `notes/`.
 2. Call `sync_read_model()` to update the global SQLite index.
 3. Call `inspect_vault_health()` to ensure zero broken links, updated tag taxonomy, and healthy graph metrics.

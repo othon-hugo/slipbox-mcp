@@ -7,16 +7,18 @@ from pathlib import Path
 from slipbox.application.commands.lifecycle import (
     CreateNoteDTO,
     CreateNoteUseCase,
+    PromoteNoteUseCase,
     UnarchiveNoteUseCase,
 )
 from slipbox.domain.enums import SupportedLanguage, VaultFolder
-from slipbox.domain.models import Note, NoteBody, NoteMetadata
+from slipbox.domain.models import GlossaryEntry, LinkEntry, Note, NoteBody, NoteMetadata
 from slipbox.domain.value_objects import (
     MonotonicIdGenerator,
     NoteAbstract,
     NoteId,
     Slug,
     TimestampDate,
+    Wikilink,
 )
 from slipbox.infrastructure.config import SlipboxConfig
 from slipbox.infrastructure.database.connection import DatabaseConnectionManager
@@ -107,3 +109,66 @@ def test_unarchive_note_strictly_moves_to_inbox(tmp_path: Path) -> None:
     assert result.data.folder == "inbox"
     assert (config.inbox_dir / "20260530121554.antigo.md").exists()
     assert not (config.archive_dir / "20260530121554.antigo.md").exists()
+
+
+def test_create_note_emits_warning_for_inline_link_without_blocking(tmp_path: Path) -> None:
+    # Arrange
+    note_repo, _canvas_repo, projector, _config = setup_application(tmp_path)
+    use_case = CreateNoteUseCase(
+        note_repository=note_repo,
+        projector=projector,
+        id_generator=MonotonicIdGenerator(),
+    )
+    dto = CreateNoteDTO(
+        title="Captura Rapida",
+        body="Ideia conectada com [[Conceito]] e [referencia](notas/foo.md).",
+        language=SupportedLanguage.PT,
+    )
+
+    # Act
+    result = use_case.execute(dto=dto)
+
+    # Assert
+    assert result.success is True
+    assert any("NoInlineLinksInBodyRule" in w for w in result.warnings)
+
+
+def test_promote_note_blocks_when_inline_links_exist_in_prose(tmp_path: Path) -> None:
+    # Arrange
+    note_repo, _canvas_repo, projector, _config = setup_application(tmp_path)
+    metadata = NoteMetadata(
+        id=NoteId(value="20260530121554"),
+        title="Estado",
+        abstract=NoteAbstract(value="A" * 120),
+        date=TimestampDate(value="2026-05-30 12:15:54"),
+        language=SupportedLanguage.PT,
+        tags=[],
+        alias=[],
+    )
+    links = [LinkEntry(target=Wikilink.parse(raw=f"[[Conceito {i}]]"), description=f"Relacao conceitual {i}") for i in range(5)]
+    glossary = [GlossaryEntry(term=Wikilink.parse(raw=f"[[Termo {i}]]"), definition=f"Definicao {i}") for i in range(5)]
+    prose = ("Prosa substancial explicativa sobre o conceito. " * 6) + "Link indevido [[Conceito]] na prosa."
+    note = Note(
+        metadata=metadata,
+        body=NoteBody(
+            raw_text=f"# Estado\n\n{prose}",
+            h1_title="Estado",
+            h1_subtitle=None,
+            prose=prose,
+            link_entries=links,
+            glossary_entries=glossary,
+        ),
+        slug=Slug(value="estado"),
+        folder=VaultFolder.INBOX,
+    )
+    note_repo.save(note=note)
+    projector.project_note(note=note)
+
+    promote_uc = PromoteNoteUseCase(note_repository=note_repo, projector=projector)
+
+    # Act
+    result = promote_uc.execute(identifier="20260530121554")
+
+    # Assert
+    assert result.success is False
+    assert any(err.rule == "NoInlineLinksInBodyRule" for err in result.validation_errors)

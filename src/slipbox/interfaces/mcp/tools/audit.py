@@ -32,7 +32,7 @@ def register_audit_tools(
 
     @server.tool()
     def audit_note(identifier: str) -> dict[str, Any]:
-        """Audits a note against permanent note policy rules and returns actionable diagnostics."""
+        """Audits a note against permanent note policy rules (including backmatter-only links) and returns actionable diagnostics."""
         result = audit_note_uc.execute(identifier=identifier)
         return result.model_dump()
 
@@ -44,7 +44,7 @@ def register_audit_tools(
 
     @server.tool()
     def audit_backmatter(identifier: str) -> dict[str, Any]:
-        """Audits links block and glossary block density against quality policies."""
+        """Audits link/glossary block density and checks that no inline links leak into body prose."""
         result = audit_back_uc.execute(identifier=identifier)
         return result.model_dump()
 

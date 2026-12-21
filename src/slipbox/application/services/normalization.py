@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from slipbox.application.dtos import ToolResult, resolve_note_identifier
 from slipbox.domain.models import Note, NoteBody, NoteMetadata
+from slipbox.domain.policies import NoInlineLinksInBodyRule, PolicyContext
 from slipbox.domain.value_objects import NoteAbstract, Slug
 from slipbox.infrastructure.config import SlipboxConfig
 
@@ -100,6 +101,7 @@ class NormalizeNoteUseCase:
         self._note_repository = note_repository
         self._projector = projector
         self._service = normalization_service or NormalizationService()
+        self._inline_links_rule = NoInlineLinksInBodyRule(advisory_only=True)
 
     def execute(self, identifier: str) -> ToolResult:
         try:
@@ -118,6 +120,13 @@ class NormalizeNoteUseCase:
         if self._projector is not None:
             self._projector.project_note(note=normalized)
 
+        inline_violations = self._inline_links_rule.evaluate(
+            note=normalized,
+            context=PolicyContext(target_folder=normalized.folder),
+        )
+        warnings = [f"[{v.rule_name}] {v.message}" for v in inline_violations]
+        hint = "Links inline detectados no corpo da prosa. normalize_note nao os remove automaticamente; mova-os para %% link-block via add_note_link e mantenha texto simples na prosa." if warnings else None
+
         return ToolResult(
             success=True,
             data={
@@ -126,6 +135,8 @@ class NormalizeNoteUseCase:
                 "title": normalized.metadata.title,
                 "folder": normalized.folder.value,
             },
+            warnings=warnings,
+            actionable_hint=hint,
         )
 
 
