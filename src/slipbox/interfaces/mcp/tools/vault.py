@@ -42,10 +42,11 @@ def _register_vault_query_tools(
         folder: str = "all",
         tags: list[str] | None = None,
         is_regex: bool = False,
-        limit: int = 50,
+        limit: int = 15,
         offset: int = 0,
+        include_abstract: bool = False,
     ) -> dict[str, Any]:
-        """Faceted search across notes using SQLite read model with tag, folder, and regex filters."""
+        """Faceted search across notes using SQLite read model (compact by default; set include_abstract=True for full metadata)."""
         try:
             scope = FolderScope(folder.lower().strip())
         except ValueError:
@@ -58,12 +59,13 @@ def _register_vault_query_tools(
             is_regex=is_regex,
             limit=limit,
             offset=offset,
+            include_abstract=include_abstract,
         )
         tool_result: ToolResult[list[dict[str, Any]]] = ToolResult(
             success=True,
             data=results,
         )
-        return tool_result.model_dump()
+        return tool_result.to_mcp_dict()
 
     @server.tool()
     def inspect_vault_health() -> dict[str, Any]:
@@ -73,7 +75,7 @@ def _register_vault_query_tools(
             success=True,
             data=metrics,
         )
-        return tool_result.model_dump()
+        return tool_result.to_mcp_dict()
 
     @server.tool()
     def inspect_vault_taxonomy() -> dict[str, Any]:
@@ -83,7 +85,7 @@ def _register_vault_query_tools(
             success=True,
             data=tags,
         )
-        return tool_result.model_dump()
+        return tool_result.to_mcp_dict()
 
 
 def _register_vault_sync_tools(
@@ -105,4 +107,4 @@ def _register_vault_sync_tools(
                 "indexed_canvases": len(canvases),
             },
         )
-        return tool_result.model_dump()
+        return tool_result.to_mcp_dict()

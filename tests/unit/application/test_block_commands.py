@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from slipbox.application.commands.blocks import (
+    AddGlossaryTermsBatchUseCase,
     AddGlossaryTermUseCase,
+    AddNoteLinksBatchUseCase,
     AddNoteLinkUseCase,
     RemoveGlossaryTermUseCase,
     RemoveNoteLinkUseCase,
@@ -128,3 +130,34 @@ def test_add_and_remove_glossary_term(tmp_path: Path) -> None:
     assert rem_res.success is True
     assert rem_res.data is not None
     assert len(rem_res.data.glossary_entries) == 0
+
+
+def test_batch_add_note_links_and_glossary_terms(tmp_path: Path) -> None:
+    # Arrange
+    note_repo, projector, _note = setup_block_test_env(tmp_path)
+    links_batch_uc = AddNoteLinksBatchUseCase(note_repository=note_repo, projector=projector)
+    terms_batch_uc = AddGlossaryTermsBatchUseCase(note_repository=note_repo, projector=projector)
+
+    # Act
+    links_res = links_batch_uc.execute(
+        identifier="20260530121554",
+        links={
+            "20260530122000.estado": "Entidade soberana.",
+            "20260530122100.governo": "Orgao diretor.",
+        },
+    )
+    terms_res = terms_batch_uc.execute(
+        identifier="20260530121554",
+        terms={
+            "Norma": "Regra imperativa — trilho juridico.",
+            "Sancao": "Consequencia coercitiva — freio institucional.",
+        },
+    )
+
+    # Assert
+    assert links_res.success is True
+    assert links_res.data is not None
+    assert links_res.data.links_count == 2
+    assert terms_res.success is True
+    assert terms_res.data is not None
+    assert terms_res.data.glossary_count == 2

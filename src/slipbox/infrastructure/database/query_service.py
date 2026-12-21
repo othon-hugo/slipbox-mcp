@@ -23,8 +23,9 @@ class SQLiteQueryService:
         language: SupportedLanguage | None = None,
         tags: list[str] | None = None,
         tag_match_mode: str = "any",
-        limit: int = 50,
+        limit: int = 15,
         offset: int = 0,
+        include_abstract: bool = False,
     ) -> list[dict[str, Any]]:
         """Faceted search across notes using SQL filtering."""
         where_clause, params = self._build_search_filters(
@@ -50,7 +51,19 @@ class SQLiteQueryService:
             results = [dict(row) for row in rows]
 
         if query and is_regex:
-            return self._filter_by_regex(results=results, query=query)
+            results = self._filter_by_regex(results=results, query=query)
+
+        if not include_abstract:
+            return [
+                {
+                    "id": item["id"],
+                    "slug": item["slug"],
+                    "title": item["title"],
+                    "folder": item["folder"],
+                    "relative_path": item["relative_path"],
+                }
+                for item in results
+            ]
 
         return results
 
@@ -116,7 +129,7 @@ class SQLiteQueryService:
 
     def get_incoming_connections(self, target_identifier: str) -> list[dict[str, Any]]:
         """Finds all notes that link to the target note."""
-        clean_target = target_identifier.rstrip(".md")
+        clean_target = target_identifier.strip().removesuffix(".md")
 
         sql = """
             SELECT l.source_id, n.title AS source_title, n.folder AS source_folder,

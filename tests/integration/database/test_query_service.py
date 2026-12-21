@@ -117,3 +117,30 @@ def test_query_service_computes_vault_health_metrics(tmp_path: Path) -> None:
     assert health["total_notes"] == 2
     assert health["notes_by_folder"]["notes"] == 1
     assert health["notes_by_folder"]["inbox"] == 1
+
+
+def test_query_service_search_notes_compact_and_slug_ending_in_d(tmp_path: Path) -> None:
+    # Arrange
+    manager = DatabaseConnectionManager(db_path=tmp_path / ".slipbox.db")
+    with manager.get_connection() as conn:
+        initialize_schema(connection=conn)
+    projector = SQLiteEventProjector(connection_manager=manager)
+    query_service = SQLiteQueryService(connection_manager=manager)
+
+    note_be = create_note_helper("20260812170537", "Back End", "back-end", VaultFolder.NOTES, ["compiladores"], [])
+    note_src = create_note_helper("20260812170600", "Compilador", "compilador", VaultFolder.NOTES, ["compiladores"], ["20260812170537.back-end"])
+    projector.project_note(note=note_be)
+    projector.project_note(note=note_src)
+
+    # Act
+    compact = query_service.search_notes(query="Back End", include_abstract=False)
+    full = query_service.search_notes(query="Back End", include_abstract=True)
+    backlinks = query_service.get_incoming_connections(target_identifier="20260812170537.back-end")
+
+    # Assert
+    assert len(compact) == 1
+    assert "abstract" not in compact[0]
+    assert set(compact[0].keys()) == {"id", "slug", "title", "folder", "relative_path"}
+    assert "abstract" in full[0]
+    assert len(backlinks) == 1
+    assert backlinks[0]["source_id"] == "20260812170600"

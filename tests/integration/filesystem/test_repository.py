@@ -192,3 +192,23 @@ def test_note_repository_loads_unnormalized_slugs_safely(empty_vault_dir: Path) 
     # Assert
     assert len(notes) == 1
     assert notes[0].slug.value == "administracao-publica"
+
+
+def test_note_repository_and_resolver_preserve_slugs_ending_in_d_or_m(empty_vault_dir: Path) -> None:
+    from slipbox.application.dtos import resolve_note_identifier
+
+    # Arrange
+    config = SlipboxConfig(vault_root=empty_vault_dir)
+    config.ensure_vault_structure()
+    repo = FilesystemNoteRepository(config=config, parser=AstEngine(), serializer=AstSerializer())
+
+    note_d = create_sample_note(note_id_str="20260812170537", slug_str="middle-end", folder=VaultFolder.NOTES)
+    note_m = create_sample_note(note_id_str="20260812170628", slug_str="datum", folder=VaultFolder.NOTES)
+    repo.save(note=note_d)
+    repo.save(note=note_m)
+
+    # Act & Assert
+    assert repo.note_exists("20260812170537.middle-end") is True
+    assert repo.note_exists("20260812170628.datum") is True
+    assert resolve_note_identifier(identifier="middle-end", repository=repo).metadata.id.value == "20260812170537"
+    assert resolve_note_identifier(identifier="datum", repository=repo).metadata.id.value == "20260812170628"

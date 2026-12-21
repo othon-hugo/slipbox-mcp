@@ -11,10 +11,10 @@ Operate strictly under this operational hierarchy:
 1. **Absolute Priority — Slipbox MCP**: All lifecycle management, inspection, querying, linking, and visualization within the vault must prioritize the `slipbox` MCP server:
    - _Discovery & Health_: `search_notes`, `inspect_vault_taxonomy`, `inspect_vault_health`.
    - _Inspection & Graph Traversal_: `read_note`, `inspect_note`, `trace_connections`.
-   - _Lifecycle Operations_: `create_note`, `promote_note`, `demote_note`, `archive_note`, `unarchive_note`, `rename_note_slug`.
-   - _Granular Updates_: `update_title`, `update_subtitle`, `update_abstract`, `update_body`, `append_body`, `patch_body_pattern`, `update_tags`, `update_aliases`.
-   - _Structural Blocks_: `add_note_link`, `remove_note_link`, `add_glossary_term`, `remove_glossary_term`.
-   - _Auditing & Formatting_: `audit_note`, `audit_frontmatter`, `audit_backmatter`, `audit_file_references`, `normalize_note`.
+   - _Lifecycle Operations_: `create_note`, `promote_note`, `promote_notes`, `demote_note`, `archive_note`, `unarchive_note`, `rename_note_slug`.
+   - _Granular Updates_: `update_title`, `update_subtitle`, `update_abstract`, `update_body`, `append_body`, `patch_body_pattern`, `replace_section`, `update_tags`, `update_aliases`.
+   - _Structural Blocks_: `add_note_link`, `add_note_links`, `remove_note_link`, `add_glossary_term`, `add_glossary_terms`, `remove_glossary_term`.
+   - _Auditing & Formatting_: `audit_note`, `audit_notes`, `audit_frontmatter`, `audit_backmatter`, `audit_file_references`, `normalize_note`.
    - _Obsidian Canvas_: `create_canvas`, `read_canvas`.
 2. **Primary Fallback — IDE Native File Tools**: If an MCP tool is unavailable or insufficient for a surgical file edit or targeted inspection, use **strictly the IDE's native environment tools** (`view_file`, `replace_file_content`, `write_to_file`, `grep_search`, `find_by_name`, `list_dir`).
 3. **Strict Terminal Ban**: You are **EXPRESSLY FORBIDDEN** from running shell commands (`run_command`), bash utilities (`ls`, `cat`, `find`, `grep`, `sed`), or ad-hoc Python scripts for vault management unless the human user provides explicit, manual, and unambiguous instructions to do so.
@@ -90,9 +90,9 @@ Never author a note in a vacuum. Before drafting:
 2. **Mandatory Criteria for Promotion (`promote_note` to `notes/`)**:
    - `id`: 14-digit monotonic timestamp (`YYYYMMDDHHMMSS`) matching the creation `date`.
    - `abstract`: Self-contained summary validated strictly between **100 and 300 characters**.
-   - `body`: Substantive prose (MCP technical minimum: $\ge 200$ characters; architectural reference target: $\ge 8,000$ characters) with **zero inline wikilinks (`[[...]]`) or Markdown links (`[text](destination)`)** outside fenced/indented code blocks and inline code spans (`NoInlineLinksInBodyRule`).
-   - `link_block`: At least **5 conceptual wikilinks** with explicit relationship descriptions (all note connections must reside exclusively in backmatter).
-   - `glossary_block`: At least **5 technical terms** with definitions and cognitive pegs.
+   - `body`: Substantive prose (MCP blocking minimum: $\ge 1,000$ characters; architectural reference depth floor: $\ge 8,000$ characters, emitting advisory warning below 8,000) with **zero inline wikilinks (`[[...]]`) or Markdown links (`[text](destination)`)** outside fenced/indented code blocks and inline code spans (`NoInlineLinksInBodyRule`), zero emojis (`NoEmojisRule`), double-quoted Mermaid labels (`MermaidQuotedLabelsRule`), and at most 4 allowed callouts (`CalloutConstraintsRule`).
+   - `link_block`: At least **5 non-duplicate, non-self conceptual wikilinks** with explicit, substantive relationship descriptions (all note connections must reside exclusively in backmatter; delimiters strictly at column 0).
+   - `glossary_block`: At least **5 non-duplicate technical terms** with definitions and cognitive pegs (`—`).
    - Pre-flight compliance: Run `audit_note` before executing `promote_note`.
 
 ---

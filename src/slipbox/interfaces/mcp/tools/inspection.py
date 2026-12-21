@@ -31,16 +31,26 @@ def register_inspection_tools(
     def read_note(identifier: str) -> dict[str, Any]:
         """Returns the full parsed contents and structured representation of a note."""
         result = read_note_uc.execute(identifier=identifier)
-        return result.model_dump()
+        return result.to_mcp_dict()
 
     @server.tool()
-    def inspect_note(identifier: str, fields: list[str] | None = None) -> dict[str, Any]:
-        """Granular structural inspection of note sections (e.g. headings, frontmatter, abstract, body, links, glossary)."""
-        result = inspect_note_uc.execute(identifier=identifier, fields=fields)
-        return result.model_dump()
+    def inspect_note(
+        identifier: str,
+        fields: list[str] | None = None,
+        section_heading: str | None = None,
+        body_preview_chars: int | None = None,
+    ) -> dict[str, Any]:
+        """Granular structural inspection of note sections (headings, frontmatter, abstract, body, links, glossary, or a single section_heading)."""
+        result = inspect_note_uc.execute(
+            identifier=identifier,
+            fields=fields,
+            section_heading=section_heading,
+            body_preview_chars=body_preview_chars,
+        )
+        return result.to_mcp_dict()
 
     @server.tool()
     def read_canvas(name: str) -> dict[str, Any]:
         """Reads an Obsidian JSON Canvas map by slug or filename."""
         result = read_canvas_uc.execute(name=name)
-        return result.model_dump()
+        return result.to_mcp_dict()

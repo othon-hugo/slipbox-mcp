@@ -43,4 +43,4 @@ def register_canvas_tools(
             tags=tags,
             language=language,
         )
-        return result.model_dump()
+        return result.to_mcp_dict()

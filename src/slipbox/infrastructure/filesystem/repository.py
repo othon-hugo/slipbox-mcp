@@ -125,7 +125,7 @@ class FilesystemNoteRepository:
 
     def note_exists(self, target: str) -> bool:
         """Checks if a target slug or YYYYMMDDHHMMSS.slug exists as a note file."""
-        clean_target = target.rstrip(".md")
+        clean_target = target.strip().removesuffix(".md")
 
         return any(self._folder_contains_target(folder_path=self._config.folder_dir(folder=folder), clean_target=clean_target) for folder in NOTE_FOLDERS)
 

@@ -29,4 +29,4 @@ def register_tracing_tools(
     def trace_connections(identifier: str) -> dict[str, Any]:
         """Traces incoming backlinks, outgoing forward links, and canvas map references for a note."""
         result = trace_uc.execute(identifier=identifier)
-        return result.model_dump()
+        return result.to_mcp_dict()

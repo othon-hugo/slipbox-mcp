@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from slipbox.application.queries.audit import AuditBackmatterUseCase, AuditNoteUseCase
+from slipbox.application.queries.audit import AuditBackmatterUseCase, AuditNotesBatchUseCase, AuditNoteUseCase
 from slipbox.application.queries.inspection import InspectNoteUseCase
 from slipbox.domain.enums import SupportedLanguage, VaultFolder
 from slipbox.domain.models import (
@@ -139,3 +139,26 @@ def test_audit_note_and_backmatter_detect_inline_links_in_prose(tmp_path: Path) 
     assert back_res.data["inline_links_in_body_count"] == 2
     body_issues = [i for i in back_res.data["issues"] if i["section"] == "body"]
     assert len(body_issues) == 2
+
+
+def test_inspect_note_section_heading_and_batch_audit_notes(tmp_path: Path) -> None:
+    # Arrange
+    note_repo, _query_service, _note = setup_query_env(tmp_path)
+    inspect_uc = InspectNoteUseCase(note_repository=note_repo)
+    batch_audit_uc = AuditNotesBatchUseCase(note_repository=note_repo)
+
+    # Act
+    sec_res = inspect_uc.execute(identifier="20260530121554", section_heading="Elementos", body_preview_chars=15)
+    batch_res = batch_audit_uc.execute(identifiers=["20260530121554", "slug-inexistente"], min_chars=8000)
+
+    # Assert
+    assert sec_res.success is True
+    assert sec_res.data is not None
+    assert "Prosa sobre elementos do Estado." in sec_res.data["section"]
+    assert len(sec_res.data["body_preview"]) == 15
+
+    assert batch_res.success is True
+    assert batch_res.data is not None
+    assert batch_res.data["total"] == 1
+    assert batch_res.data["missing"] == ["slug-inexistente"]
+    assert batch_res.data["notes"][0]["below_depth_floor"] is True

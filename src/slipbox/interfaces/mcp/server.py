@@ -127,9 +127,9 @@ def _register_note_resource(
         """Resource endpoint for reading a note by ID, slug, or relative path."""
         try:
             note = resolve_note_identifier(identifier=identifier, repository=note_repository)
-            return json.dumps(NoteDTO.from_model(note=note).model_dump(), indent=2)
+            return json.dumps(NoteDTO.from_model(note=note).model_dump(exclude_none=True), separators=(",", ":"), ensure_ascii=False)
         except ValueError as exc:
-            return json.dumps({"error": str(exc)})
+            return json.dumps({"error": str(exc)}, separators=(",", ":"), ensure_ascii=False)
 
 
 def _register_canvas_resource(
@@ -143,7 +143,7 @@ def _register_canvas_resource(
             slug = Slug.create(raw=name.removesuffix(".canvas"))
             canvas = canvas_repository.find_by_slug(slug=slug)
             if canvas is None:
-                return json.dumps({"error": f"Canvas not found: {name}"})
+                return json.dumps({"error": f"Canvas not found: {name}"}, separators=(",", ":"), ensure_ascii=False)
             return json.dumps(
                 {
                     "slug": canvas.slug.value,
@@ -151,10 +151,11 @@ def _register_canvas_resource(
                     "nodes": [{"id": n.id, "type": n.type, "text": n.text, "file": n.file} for n in canvas.nodes],
                     "edges": [{"id": e.id, "from": e.from_node, "to": e.to_node, "label": e.label} for e in canvas.edges],
                 },
-                indent=2,
+                separators=(",", ":"),
+                ensure_ascii=False,
             )
         except ValueError as exc:
-            return json.dumps({"error": str(exc)})
+            return json.dumps({"error": str(exc)}, separators=(",", ":"), ensure_ascii=False)
 
 
 def _register_vault_resources(
@@ -164,9 +165,9 @@ def _register_vault_resources(
     @server.resource("slipbox://vault/health")
     def vault_health_resource() -> str:
         """Resource endpoint for vault health and integrity statistics."""
-        return json.dumps(query_service.inspect_vault_health(), indent=2)
+        return json.dumps(query_service.inspect_vault_health(), separators=(",", ":"), ensure_ascii=False)
 
     @server.resource("slipbox://vault/taxonomy")
     def vault_taxonomy_resource() -> str:
         """Resource endpoint for vault tags frequency list."""
-        return json.dumps(query_service.inspect_vault_taxonomy(), indent=2)
+        return json.dumps(query_service.inspect_vault_taxonomy(), separators=(",", ":"), ensure_ascii=False)

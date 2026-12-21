@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from slipbox.application.dtos import NoteDTO, ToolResult, resolve_note_identifier
+from slipbox.application.dtos import NoteDTO, NoteMutationSummaryDTO, ToolResult, resolve_note_identifier
 from slipbox.domain.models import GlossaryEntry, LinkEntry, Note, NoteBody
 from slipbox.domain.value_objects import Wikilink
 
@@ -347,3 +347,153 @@ class RemoveGlossaryTermUseCase:
             success=True,
             data=NoteDTO.from_model(note=updated_note),
         )
+
+
+class AddNoteLinksBatchUseCase:
+    """Appends multiple wikilinks to a note's Links section in a single atomic write."""
+
+    def __init__(
+        self,
+        note_repository: NoteRepository,
+        projector: SQLiteEventProjector | None = None,
+    ) -> None:
+        self._note_repository = note_repository
+        self._projector = projector
+        self._single_uc = AddNoteLinkUseCase(note_repository=note_repository, projector=projector)
+
+    def execute(
+        self,
+        identifier: str,
+        links: dict[str, str],
+        bidirectional: bool = False,
+    ) -> ToolResult[NoteMutationSummaryDTO]:
+        try:
+            note = resolve_note_identifier(identifier=identifier, repository=self._note_repository)
+        except ValueError as exc:
+            return ToolResult(success=False, actionable_hint=str(exc))
+
+        updated_links, added, skipped = self._merge_links(existing=note.body.link_entries, links=links)
+        updated_note = self._build_updated_note(note=note, updated_links=updated_links)
+        self._save_and_project(note=updated_note)
+
+        if bidirectional:
+            self._apply_bidirectional_links(source_note=updated_note, added_links=added)
+
+        changed: dict[str, Any] = {"added_count": len(added), "skipped_duplicates": skipped}
+        return ToolResult(
+            success=True,
+            data=NoteMutationSummaryDTO.from_model(note=updated_note, changed=changed),
+        )
+
+    def _merge_links(
+        self,
+        existing: list[LinkEntry],
+        links: dict[str, str],
+    ) -> tuple[list[LinkEntry], list[Wikilink], list[str]]:
+        merged = list(existing)
+        seen = {entry.target.target.lower() for entry in existing}
+        added: list[Wikilink] = []
+        skipped: list[str] = []
+
+        for raw_target, description in links.items():
+            parsed = self._single_uc._parse_target_link(target=raw_target)
+            key = parsed.target.lower()
+            if key in seen:
+                skipped.append(parsed.target)
+                continue
+            seen.add(key)
+            merged.append(LinkEntry(target=parsed, description=description.strip()))
+            added.append(parsed)
+
+        return merged, added, skipped
+
+    def _build_updated_note(self, note: Note, updated_links: list[LinkEntry]) -> Note:
+        new_body = NoteBody(
+            raw_text=note.body.raw_text,
+            h1_title=note.body.h1_title,
+            h1_subtitle=note.body.h1_subtitle,
+            prose=note.body.prose,
+            link_entries=updated_links,
+            glossary_entries=note.body.glossary_entries,
+        )
+        return Note(metadata=note.metadata, body=new_body, slug=note.slug, folder=note.folder)
+
+    def _save_and_project(self, note: Note) -> None:
+        self._note_repository.save(note=note)
+        if self._projector is not None:
+            self._projector.project_note(note=note)
+
+    def _apply_bidirectional_links(self, source_note: Note, added_links: list[Wikilink]) -> None:
+        for parsed_link in added_links:
+            self._single_uc._create_bidirectional_backlink(source_note=source_note, target_link=parsed_link)
+
+
+class AddGlossaryTermsBatchUseCase:
+    """Appends multiple glossary terms to a note's Glossary section in a single atomic write."""
+
+    def __init__(
+        self,
+        note_repository: NoteRepository,
+        projector: SQLiteEventProjector | None = None,
+    ) -> None:
+        self._note_repository = note_repository
+        self._projector = projector
+        self._single_uc = AddGlossaryTermUseCase(note_repository=note_repository, projector=projector)
+
+    def execute(
+        self,
+        identifier: str,
+        terms: dict[str, str],
+    ) -> ToolResult[NoteMutationSummaryDTO]:
+        try:
+            note = resolve_note_identifier(identifier=identifier, repository=self._note_repository)
+        except ValueError as exc:
+            return ToolResult(success=False, actionable_hint=str(exc))
+
+        updated_glossary, added_count, skipped = self._merge_terms(existing=note.body.glossary_entries, terms=terms)
+        updated_note = self._build_updated_note(note=note, updated_glossary=updated_glossary)
+        self._save_and_project(note=updated_note)
+
+        changed: dict[str, Any] = {"added_count": added_count, "skipped_duplicates": skipped}
+        return ToolResult(
+            success=True,
+            data=NoteMutationSummaryDTO.from_model(note=updated_note, changed=changed),
+        )
+
+    def _merge_terms(
+        self,
+        existing: list[GlossaryEntry],
+        terms: dict[str, str],
+    ) -> tuple[list[GlossaryEntry], int, list[str]]:
+        merged = list(existing)
+        seen = {entry.term.target.lower() for entry in existing}
+        added_count = 0
+        skipped: list[str] = []
+
+        for raw_term, definition in terms.items():
+            parsed = self._single_uc._parse_glossary_term(term=raw_term)
+            key = parsed.target.lower()
+            if key in seen:
+                skipped.append(parsed.target)
+                continue
+            seen.add(key)
+            merged.append(GlossaryEntry(term=parsed, definition=definition.strip()))
+            added_count += 1
+
+        return merged, added_count, skipped
+
+    def _build_updated_note(self, note: Note, updated_glossary: list[GlossaryEntry]) -> Note:
+        new_body = NoteBody(
+            raw_text=note.body.raw_text,
+            h1_title=note.body.h1_title,
+            h1_subtitle=note.body.h1_subtitle,
+            prose=note.body.prose,
+            link_entries=note.body.link_entries,
+            glossary_entries=updated_glossary,
+        )
+        return Note(metadata=note.metadata, body=new_body, slug=note.slug, folder=note.folder)
+
+    def _save_and_project(self, note: Note) -> None:
+        self._note_repository.save(note=note)
+        if self._projector is not None:
+            self._projector.project_note(note=note)

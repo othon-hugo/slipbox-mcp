@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from slipbox.application.dtos import (
     CreateNoteDTO,
@@ -335,3 +336,63 @@ class RenameNoteSlugUseCase:
         self._projector.handle_note_slug_renamed(event=event)
 
         return ToolResult(success=True, data=NoteDTO.from_model(note=renamed_note))
+
+
+class PromoteNotesBatchUseCase:
+    """Promotes multiple fleeting notes from inbox/ to notes/ in a single call."""
+
+    def __init__(
+        self,
+        note_repository: NoteRepository,
+        projector: SQLiteEventProjector,
+    ) -> None:
+        self._repo = note_repository
+        self._promote_uc = PromoteNoteUseCase(note_repository=note_repository, projector=projector)
+
+    def execute(
+        self,
+        identifiers: list[str] | None = None,
+        from_inbox: bool = False,
+    ) -> ToolResult[dict[str, Any]]:
+        targets = self._resolve_targets(identifiers=identifiers, from_inbox=from_inbox)
+        promoted: list[dict[str, str]] = []
+        blocked: list[dict[str, Any]] = []
+        missing: list[str] = []
+
+        for ident in targets:
+            self._process_single_promotion(identifier=ident, promoted=promoted, blocked=blocked, missing=missing)
+
+        return ToolResult(
+            success=True,
+            data={
+                "promoted_count": len(promoted),
+                "blocked_count": len(blocked),
+                "missing_count": len(missing),
+                "promoted": promoted,
+                "blocked": blocked,
+                "missing": missing,
+            },
+        )
+
+    def _resolve_targets(self, identifiers: list[str] | None, from_inbox: bool) -> list[str]:
+        if identifiers:
+            return identifiers
+        if from_inbox:
+            return [n.metadata.id.value for n in self._repo.list_all(folder=VaultFolder.INBOX)]
+        return []
+
+    def _process_single_promotion(
+        self,
+        identifier: str,
+        promoted: list[dict[str, str]],
+        blocked: list[dict[str, Any]],
+        missing: list[str],
+    ) -> None:
+        res = self._promote_uc.execute(identifier=identifier)
+        if res.success and res.data is not None:
+            promoted.append({"id": res.data.id, "slug": res.data.slug, "relative_path": res.data.relative_path})
+            return
+        if res.validation_errors:
+            blocked.append({"identifier": identifier, "errors": sorted({err.rule for err in res.validation_errors})})
+            return
+        missing.append(identifier)

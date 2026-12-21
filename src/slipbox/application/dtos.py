@@ -33,6 +33,12 @@ class ToolResult(BaseModel, Generic[T]):
     warnings: list[str] = Field(default_factory=list)
     actionable_hint: str | None = None
 
+    def to_mcp_dict(self) -> dict[str, Any]:
+        """Serializes ToolResult compactly, omitting null and empty default fields."""
+        payload = self.model_dump(exclude_none=True, exclude_defaults=True)
+        payload["success"] = self.success
+        return payload
+
 
 class CreateNoteDTO(BaseModel):
     """Input payload for creating a new fleeting note in inbox/."""
@@ -89,9 +95,53 @@ class NoteDTO(BaseModel):
         )
 
 
+class NoteMutationSummaryDTO(BaseModel):
+    """Compact response representation for note mutation tools (omits full prose body)."""
+
+    id: str
+    slug: str
+    title: str
+    folder: str
+    relative_path: str
+    links_count: int
+    glossary_count: int
+    body_chars: int
+    changed: dict[str, Any] | None = None
+
+    @classmethod
+    def from_model(cls, note: Note, changed: dict[str, Any] | None = None) -> NoteMutationSummaryDTO:
+        """Builds a compact mutation summary from a Note aggregate."""
+        return cls(
+            id=note.metadata.id.value,
+            slug=note.slug.value,
+            title=note.metadata.title,
+            folder=note.folder.value,
+            relative_path=note.relative_path,
+            links_count=len(note.body.link_entries),
+            glossary_count=len(note.body.glossary_entries),
+            body_chars=len(note.body.prose.strip()),
+            changed=changed,
+        )
+
+    @classmethod
+    def from_note_dto(cls, dto: NoteDTO, changed: dict[str, Any] | None = None) -> NoteMutationSummaryDTO:
+        """Builds a compact mutation summary from a full NoteDTO."""
+        return cls(
+            id=dto.id,
+            slug=dto.slug,
+            title=dto.title,
+            folder=dto.folder,
+            relative_path=dto.relative_path,
+            links_count=len(dto.link_entries),
+            glossary_count=len(dto.glossary_entries),
+            body_chars=len(dto.body.strip()),
+            changed=changed,
+        )
+
+
 def resolve_note_identifier(identifier: str, repository: NoteRepository) -> Note:
     """Disambiguates a loose identifier (NoteId, path, or slug) into a single Note."""
-    clean = identifier.strip().rstrip(".md")
+    clean = identifier.strip().removesuffix(".md")
 
     if len(clean) == 14 and clean.isdigit():
         return _resolve_by_note_id(note_id_str=clean, repository=repository)

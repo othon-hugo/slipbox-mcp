@@ -37,10 +37,10 @@ def register_normalization_tools(
     def normalize_note(identifier: str) -> dict[str, Any]:
         """Standardizes frontmatter, deduplicates tags and aliases, and formats body whitespace."""
         result = normalize_uc.execute(identifier=identifier)
-        return result.model_dump()
+        return result.to_mcp_dict()
 
     @server.tool()
     def normalize_vault_filenames(dry_run: bool = False) -> dict[str, Any]:
         """Normalizes non-conforming note filenames in the vault to clean kebab-case and updates references."""
         result = normalize_vault_uc.execute(dry_run=dry_run)
-        return result.model_dump()
+        return result.to_mcp_dict()

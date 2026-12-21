@@ -368,3 +368,86 @@ class UpdateAliasesUseCase:
         self._projector.project_note(note=updated_note)
 
         return ToolResult(success=True, data=NoteDTO.from_model(note=updated_note))
+
+
+class ReplaceSectionUseCase:
+    """Replaces only the content under a specific Markdown heading in body prose."""
+
+    def __init__(self, note_repository: NoteRepository, projector: SQLiteEventProjector) -> None:
+        self._repo = note_repository
+        self._projector = projector
+
+    def execute(self, identifier: str, heading: str, new_content: str) -> ToolResult[NoteDTO]:
+        try:
+            note = resolve_note_identifier(identifier=identifier, repository=self._repo)
+        except ValueError as exc:
+            return ToolResult(success=False, actionable_hint=str(exc))
+
+        lines = note.body.prose.splitlines()
+        span = self._find_section_span(lines=lines, target_heading=heading.strip())
+        if span is None:
+            return ToolResult(
+                success=False,
+                actionable_hint=f"Secao '{heading}' nao encontrada no corpo da nota.",
+            )
+
+        start_idx, end_idx = span
+        replacement_lines = [lines[start_idx], "", new_content.strip(), ""]
+        updated_prose = "\n".join([*lines[:start_idx], *replacement_lines, *lines[end_idx:]]).strip()
+
+        updated_note = self._build_note_with_prose(note=note, prose=updated_prose)
+        self._repo.save(note=updated_note)
+        self._projector.project_note(note=updated_note)
+        warnings, hint = _collect_inline_link_warnings(note=updated_note)
+
+        return ToolResult(
+            success=True,
+            data=NoteDTO.from_model(note=updated_note),
+            warnings=warnings,
+            actionable_hint=hint,
+        )
+
+    def _find_section_span(self, lines: list[str], target_heading: str) -> tuple[int, int] | None:
+        normalized_target = target_heading.lstrip("#").strip().lower()
+        start_info = self._find_heading_start(lines=lines, normalized_target=normalized_target)
+        if start_info is None:
+            return None
+        start_idx, target_level = start_info
+        end_idx = self._find_heading_end(lines=lines, start_idx=start_idx + 1, target_level=target_level)
+        return start_idx, end_idx
+
+    def _find_heading_start(self, lines: list[str], normalized_target: str) -> tuple[int, int] | None:
+        in_fence = False
+        heading_re = re.compile(r"^(#{1,6})\s+(.+)$")
+        for idx, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("```") or stripped.startswith("~~~"):
+                in_fence = not in_fence
+                continue
+            if not in_fence and (match := heading_re.match(stripped)) is not None:
+                if match.group(2).strip().lower() == normalized_target:
+                    return idx, len(match.group(1))
+        return None
+
+    def _find_heading_end(self, lines: list[str], start_idx: int, target_level: int) -> int:
+        in_fence = False
+        heading_re = re.compile(r"^(#{1,6})\s+(.+)$")
+        for idx in range(start_idx, len(lines)):
+            stripped = lines[idx].strip()
+            if stripped.startswith("```") or stripped.startswith("~~~"):
+                in_fence = not in_fence
+                continue
+            if not in_fence and (match := heading_re.match(stripped)) is not None and len(match.group(1)) <= target_level:
+                return idx
+        return len(lines)
+
+    def _build_note_with_prose(self, note: Note, prose: str) -> Note:
+        new_body = NoteBody(
+            raw_text=note.body.raw_text,
+            h1_title=note.body.h1_title,
+            h1_subtitle=note.body.h1_subtitle,
+            prose=prose,
+            link_entries=note.body.link_entries,
+            glossary_entries=note.body.glossary_entries,
+        )
+        return Note(metadata=note.metadata, body=new_body, slug=note.slug, folder=note.folder)

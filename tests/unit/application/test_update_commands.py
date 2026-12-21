@@ -11,6 +11,7 @@ from slipbox.application.commands.blocks import (
 from slipbox.application.commands.updates import (
     AppendBodyUseCase,
     PatchBodyPatternUseCase,
+    ReplaceSectionUseCase,
     UpdateAbstractUseCase,
     UpdateBodyUseCase,
     UpdateTitleUseCase,
@@ -193,3 +194,28 @@ def test_body_update_commands_warn_on_inline_links_and_ignore_code(tmp_path: Pat
     )
     assert res_append_link.success is True
     assert any("NoInlineLinksInBodyRule" in w for w in res_append_link.warnings)
+
+
+def test_replace_section_updates_only_target_heading_section(tmp_path: Path) -> None:
+    # Arrange
+    repo, projector, _note = setup_note_environment(tmp_path)
+    update_uc = UpdateBodyUseCase(note_repository=repo, projector=projector)
+    replace_uc = ReplaceSectionUseCase(note_repository=repo, projector=projector)
+    update_uc.execute(
+        identifier="20260530121554",
+        new_body="## Definicao\n\nTexto antigo da definicao.\n\n## Mecanismo\n\nTexto preservado do mecanismo.",
+    )
+
+    # Act
+    res = replace_uc.execute(
+        identifier="20260530121554",
+        heading="## Definicao",
+        new_content="Texto novo e aprofundado da definicao.",
+    )
+
+    # Assert
+    assert res.success is True
+    assert res.data is not None
+    assert "Texto novo e aprofundado da definicao." in res.data.body
+    assert "Texto antigo da definicao." not in res.data.body
+    assert "Texto preservado do mecanismo." in res.data.body

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from slipbox.application.dtos import ToolResult, resolve_note_identifier
-from slipbox.domain.enums import FolderScope
+from slipbox.domain.enums import FolderScope, VaultFolder
 from slipbox.domain.policies import (
     NoInlineLinksInBodyRule,
     PermanentNotePolicy,
     PolicyContext,
+    RECOMMENDED_PROSE_LENGTH_DEFAULT,
 )
 from slipbox.domain.value_objects import NoteId
 
@@ -225,3 +226,82 @@ class AuditFileReferencesUseCase:
                 "broken_references": broken,
             },
         )
+
+
+class AuditNotesBatchUseCase:
+    """Audits multiple notes (by identifiers or folder) in one compact batch call."""
+
+    def __init__(
+        self,
+        note_repository: NoteRepository,
+        policy: PermanentNotePolicy | None = None,
+    ) -> None:
+        self._note_repository = note_repository
+        self._policy = policy or PermanentNotePolicy()
+
+    def execute(
+        self,
+        identifiers: list[str] | None = None,
+        folder: str = "inbox",
+        min_chars: int = RECOMMENDED_PROSE_LENGTH_DEFAULT,
+    ) -> ToolResult:
+        notes, missing = self._load_target_notes(identifiers=identifiers, folder=folder)
+        items = [self._evaluate_compact(note=note, min_chars=min_chars) for note in notes]
+        passed_count = sum(1 for item in items if item["ok"])
+
+        return ToolResult(
+            success=True,
+            data={
+                "total": len(items),
+                "passed_count": passed_count,
+                "failed_count": len(items) - passed_count,
+                "missing": missing,
+                "notes": items,
+            },
+        )
+
+    def _load_target_notes(self, identifiers: list[str] | None, folder: str) -> tuple[list[Note], list[str]]:
+        if identifiers:
+            return self._resolve_identifier_list(identifiers=identifiers)
+
+        folder_enum = self._parse_vault_folder(folder=folder)
+        return self._note_repository.list_all(folder=folder_enum), []
+
+    def _resolve_identifier_list(self, identifiers: list[str]) -> tuple[list[Note], list[str]]:
+        notes: list[Note] = []
+        missing: list[str] = []
+        for ident in identifiers:
+            try:
+                notes.append(resolve_note_identifier(identifier=ident, repository=self._note_repository))
+            except ValueError:
+                missing.append(ident)
+        return notes, missing
+
+    def _parse_vault_folder(self, folder: str) -> VaultFolder | None:
+        normalized = folder.lower().strip()
+        if normalized == "all":
+            return None
+        try:
+            return VaultFolder(normalized)
+        except ValueError:
+            return VaultFolder.INBOX
+
+    def _evaluate_compact(self, note: Note, min_chars: int) -> dict[str, Any]:
+        context = PolicyContext(
+            target_folder=note.folder,
+            file_exists_lookup=self._note_repository.note_exists,
+        )
+        eval_result = self._policy.evaluate(note=note, context=context)
+        prose_chars = len(note.body.prose.strip())
+        return {
+            "id": note.metadata.id.value,
+            "slug": note.slug.value,
+            "folder": note.folder.value,
+            "chars": prose_chars,
+            "below_depth_floor": prose_chars < min_chars,
+            "links_count": len(note.body.link_entries),
+            "glossary_count": len(note.body.glossary_entries),
+            "ok": eval_result.is_satisfied,
+            "errors": sorted({v.rule_name for v in eval_result.violations}),
+            "warnings": sorted({w.rule_name for w in eval_result.warnings}),
+        }

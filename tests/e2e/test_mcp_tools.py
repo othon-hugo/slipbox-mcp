@@ -73,14 +73,15 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert not up_title.is_error
     assert up_title.structured_content["data"]["title"] == "Soberania Estatal"
 
-    # 6. Granular update: update_abstract
+    # 6. Granular update: update_abstract (compact mutation summary)
     new_abs = "Resumo reformulado sobre a soberania estatal e o poder constituinte originario no direito moderno publico."
     up_abs = await server.call_tool("update_abstract", {"identifier": note_id, "new_abstract": new_abs})
     assert not up_abs.is_error
     assert up_abs.structured_content["success"] is True
-    assert up_abs.structured_content["data"]["abstract"] == new_abs
+    assert "body" not in up_abs.structured_content["data"]
+    assert up_abs.structured_content["data"]["changed"]["abstract"] == new_abs
 
-    # 7. Add links and glossary terms
+    # 7. Add links and glossary terms (compact mutation summary)
     add_link = await server.call_tool(
         "add_note_link",
         {
@@ -90,18 +91,19 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
         },
     )
     assert not add_link.is_error
-    assert len(add_link.structured_content["data"]["link_entries"]) == 1
+    assert add_link.structured_content["data"]["links_count"] == 1
+    assert "body" not in add_link.structured_content["data"]
 
     add_term = await server.call_tool(
         "add_glossary_term",
         {
             "identifier": note_id,
             "term": "[[Poder Originario]]",
-            "definition": "Poder que nao deriva de nenhum outro e inaugura a ordem constitucional.",
+            "definition": "Poder que nao deriva de nenhum outro — inaugura a ordem constitucional.",
         },
     )
     assert not add_term.is_error
-    assert len(add_term.structured_content["data"]["glossary_entries"]) == 1
+    assert add_term.structured_content["data"]["glossary_count"] == 1
 
     # 8. Structural inspection via inspect_note
     inspect_call = await server.call_tool(
@@ -186,9 +188,9 @@ async def test_mcp_backmatter_only_links_invariant_e2e(tmp_path: Path) -> None:
     config = SlipboxConfig(vault_root=tmp_path / "invariant_vault")
     server = create_mcp_server(config=config)
 
-    prose_with_inline = ("Prosa tecnica detalhada sobre arquitetura de software e sistemas distribuidos. " * 4) + "Veja [[20261221153631.inteligencia-computacional]] e [guia](notas/foo.md)."
-    links = {f"Conceito {i}": f"Relacao conceitual {i}." for i in range(5)}
-    glossary = {f"Termo {i}": f"Definicao objetiva do termo {i}." for i in range(5)}
+    prose_with_inline = ("Prosa tecnica detalhada sobre arquitetura de software e sistemas distribuidos. " * 15) + "Veja [[20261221153631.inteligencia-computacional]] e [guia](notas/foo.md)."
+    links = {f"Conceito {i}": f"Relacao conceitual estruturada {i}." for i in range(5)}
+    glossary = {f"Termo {i}": f"Definicao objetiva do termo {i} — analogia mnemonica." for i in range(5)}
 
     # Act 1: create_note with inline links -> succeeds with advisory warnings
     create_call = await server.call_tool(
@@ -222,10 +224,10 @@ async def test_mcp_backmatter_only_links_invariant_e2e(tmp_path: Path) -> None:
     assert any(e["rule"] == "NoInlineLinksInBodyRule" for e in promote_blocked.structured_content["validation_errors"])
 
     # Act 3: clean prose (keeping code examples with wikilinks) -> audit passes and promote succeeds
-    clean_prose = ("Prosa tecnica detalhada sobre arquitetura de software e sistemas distribuidos. " * 4) + "Sintaxe literal em codigo inline `[[Conceito]]`.\n\n" + "```markdown\n[[20261221153631.inteligencia-computacional]]\n```"
+    clean_prose = ("Prosa tecnica detalhada sobre arquitetura de software e sistemas distribuidos. " * 15) + "Sintaxe literal em codigo inline `[[Conceito]]`.\n\n" + "```markdown\n[[20261221153631.inteligencia-computacional]]\n```"
     update_call = await server.call_tool("update_body", {"identifier": note_id, "new_body": clean_prose})
     assert update_call.structured_content["success"] is True
-    assert update_call.structured_content["warnings"] == []
+    assert "warnings" not in update_call.structured_content
 
     audit_clean = await server.call_tool("audit_note", {"identifier": note_id})
     assert audit_clean.structured_content["data"]["is_satisfied"] is True
@@ -233,3 +235,76 @@ async def test_mcp_backmatter_only_links_invariant_e2e(tmp_path: Path) -> None:
     promote_ok = await server.call_tool("promote_note", {"identifier": note_id})
     assert promote_ok.structured_content["success"] is True
     assert promote_ok.structured_content["data"]["folder"] == "notes"
+
+
+@pytest.mark.asyncio
+async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> None:
+    # Arrange
+    config = SlipboxConfig(vault_root=tmp_path / "batch_vault")
+    server = create_mcp_server(config=config)
+    long_prose = "## Definicao\n\n" + ("Conteudo tecnico aprofundado sobre sistemas de regras e inferencia logica. " * 16) + "\n\n## Mecanismo\n\nExplicacao inicial do mecanismo."
+
+    create_res = (
+        await server.call_tool(
+            "create_note",
+            {
+                "title": "Encadeamento",
+                "abstract": "Nota de teste para validar ferramentas em lote, respostas compactas, busca sem abstract e substituicao cirurgica de secoes.",
+                "body": long_prose,
+                "language": "pt",
+                "tags": ["logica"],
+            },
+        )
+    ).structured_content
+    assert create_res["success"] is True
+    assert "body" not in create_res["data"]
+    note_id = create_res["data"]["id"]
+
+    # Act 1: Batch add links & glossary terms
+    links_res = (
+        await server.call_tool(
+            "add_note_links",
+            {
+                "identifier": note_id,
+                "links": {f"Conceito {i}": f"Relacao conceitual {i}." for i in range(5)},
+            },
+        )
+    ).structured_content
+    assert links_res["data"]["links_count"] == 5
+
+    terms_res = (
+        await server.call_tool(
+            "add_glossary_terms",
+            {
+                "identifier": note_id,
+                "terms": {f"Termo {i}": f"Definicao {i} — analogia {i}." for i in range(5)},
+            },
+        )
+    ).structured_content
+    assert terms_res["data"]["glossary_count"] == 5
+
+    # Act 2: replace_section and inspect_note(section_heading)
+    rep_res = (
+        await server.call_tool(
+            "replace_section",
+            {"identifier": note_id, "heading": "Mecanismo", "new_content": "Explicacao revisada do mecanismo interno."},
+        )
+    ).structured_content
+    assert rep_res["success"] is True
+
+    sec_res = (await server.call_tool("inspect_note", {"identifier": note_id, "section_heading": "Mecanismo"})).structured_content
+    assert "Explicacao revisada do mecanismo interno." in sec_res["data"]["section"]
+
+    # Act 3: search_notes compact by default
+    search_res = (await server.call_tool("search_notes", {"query": "Encadeamento"})).structured_content
+    assert "abstract" not in search_res["data"][0]
+
+    # Act 4: audit_notes & promote_notes batch
+    batch_audit = (await server.call_tool("audit_notes", {"folder": "inbox", "min_chars": 8000})).structured_content
+    assert batch_audit["data"]["total"] == 1
+    assert batch_audit["data"]["passed_count"] == 1
+    assert batch_audit["data"]["notes"][0]["below_depth_floor"] is True
+
+    batch_promote = (await server.call_tool("promote_notes", {"from_inbox": True})).structured_content
+    assert batch_promote["data"]["promoted_count"] == 1
+    assert batch_promote["data"]["blocked_count"] == 0

@@ -101,20 +101,9 @@ Every permanent note must weave connections along these five conceptual dimensio
 4. **Contrastive Axis (Alternatives/Antonyms)**: What competing mechanism solves the same problem? (e.g., `Linear Scan` $\leftrightarrow$ `Coloração de Grafos`).
 5. **Downstream Axis (Effects/Applications)**: What concrete consequences or architectures emerge from this? (e.g., `Spill de Memória` $\to$ `Registro de Ativação`).
 
-### 4.2 Critical Gotcha: Target Slug Resolution Safeguard
+### 4.2 Canonical Target References
 
-In the MCP toolchain (`repository.py:128`), slug resolution employs `target.rstrip(".md")`. In Python, `rstrip(".md")` strips any character from the set `.` `m` `d` from the end of the string.
-
-- Any target note slug ending in `d` or `m` (e.g., `middle-end`, `back-end`) will have its last letter truncated (becoming `middle-en`, `back-en`), resulting in broken reference audit failures!
-- **Mandatory Safeguard**: Whenever referencing a target note whose slug ends in `d` or `m`, **always reference it by its 14-digit numeric ID alone** in the wikilink:
-
-  ```markdown
-  %% link-block
-
-  - [[20260812170537]]: Subconjunto de otimização independente de máquina...
-  - [[20260812170628]]: Subsistema de geração e escalonamento de código...
-    %%
-  ```
+Always reference existing vault notes using their canonical `[[YYYYMMDDHHMMSS.slug]]` identifier inside `%% link-block` (slug resolution safely uses `removesuffix(".md")` and preserves slugs ending in `d` or `m`).
 
 ---
 

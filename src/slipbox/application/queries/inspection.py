@@ -48,6 +48,8 @@ class InspectNoteUseCase:
         self,
         identifier: str,
         fields: list[str] | None = None,
+        section_heading: str | None = None,
+        body_preview_chars: int | None = None,
     ) -> ToolResult:
         try:
             note = resolve_note_identifier(
@@ -60,8 +62,12 @@ class InspectNoteUseCase:
                 actionable_hint=str(exc),
             )
 
-        requested = set(fields) if fields else {"summary"}
+        requested = set(fields) if fields else ({"section"} if section_heading else {"summary"})
         data = self._collect_inspected_fields(note=note, requested=requested)
+        if section_heading:
+            data["section"] = self._extract_section(prose=note.body.prose, target_heading=section_heading)
+        if body_preview_chars is not None and body_preview_chars > 0:
+            data["body_preview"] = note.body.prose[:body_preview_chars]
 
         return ToolResult(
             success=True,
@@ -128,6 +134,50 @@ class InspectNoteUseCase:
             title = match.group(2).strip()
             headings.append({"level": level, "title": title})
         return headings
+
+    def _extract_section(self, prose: str, target_heading: str) -> str | None:
+        """Extracts only the content under a specific Markdown heading."""
+        lines = prose.splitlines()
+        normalized = target_heading.lstrip("#").strip().lower()
+        heading_re = re.compile(r"^(#{1,6})\s+(.+)$")
+        start_idx, target_level = self._find_section_start(lines=lines, normalized=normalized, heading_re=heading_re)
+        if start_idx is None:
+            return None
+        end_idx = self._find_section_end(lines=lines, start_idx=start_idx + 1, target_level=target_level, heading_re=heading_re)
+        return "\n".join(lines[start_idx:end_idx]).strip()
+
+    def _find_section_start(
+        self,
+        lines: list[str],
+        normalized: str,
+        heading_re: re.Pattern[str],
+    ) -> tuple[int | None, int]:
+        in_fence = False
+        for idx, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("```") or stripped.startswith("~~~"):
+                in_fence = not in_fence
+                continue
+            if not in_fence and (match := heading_re.match(stripped)) is not None and match.group(2).strip().lower() == normalized:
+                return idx, len(match.group(1))
+        return None, 0
+
+    def _find_section_end(
+        self,
+        lines: list[str],
+        start_idx: int,
+        target_level: int,
+        heading_re: re.Pattern[str],
+    ) -> int:
+        in_fence = False
+        for idx in range(start_idx, len(lines)):
+            stripped = lines[idx].strip()
+            if stripped.startswith("```") or stripped.startswith("~~~"):
+                in_fence = not in_fence
+                continue
+            if not in_fence and (match := heading_re.match(stripped)) is not None and len(match.group(1)) <= target_level:
+                return idx
+        return len(lines)
 
 
 class ReadCanvasUseCase:

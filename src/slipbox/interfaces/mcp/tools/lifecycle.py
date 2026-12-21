@@ -8,12 +8,14 @@ from slipbox.application.commands.lifecycle import (
     ArchiveNoteUseCase,
     CreateNoteUseCase,
     DemoteNoteUseCase,
+    PromoteNotesBatchUseCase,
     PromoteNoteUseCase,
     RenameNoteSlugUseCase,
     UnarchiveNoteUseCase,
 )
 from slipbox.application.dtos import CreateNoteDTO
 from slipbox.domain.enums import SupportedLanguage
+from slipbox.interfaces.mcp.tools import compact_note_result
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -85,13 +87,13 @@ def _register_creation_and_rename_tools(
             glossary_block=glossary_block,
         )
         result = create_uc.execute(dto=dto)
-        return result.model_dump()
+        return compact_note_result(result=result)
 
     @server.tool()
     def rename_note_slug(identifier: str, new_slug: str) -> dict[str, Any]:
         """Renames a note file slug and updates all incoming wikilinks and canvas references."""
         result = rename_uc.execute(identifier=identifier, new_slug=new_slug)
-        return result.model_dump()
+        return compact_note_result(result=result, changed={"slug": new_slug})
 
 
 def _register_state_transition_tools(
@@ -99,34 +101,57 @@ def _register_state_transition_tools(
     note_repository: NoteRepository,
     projector: SQLiteEventProjector,
 ) -> None:
+    _register_promotion_tools(server=server, note_repository=note_repository, projector=projector)
+    _register_archive_tools(server=server, note_repository=note_repository, projector=projector)
+
+
+def _register_promotion_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    projector: SQLiteEventProjector,
+) -> None:
     promote_uc = PromoteNoteUseCase(note_repository=note_repository, projector=projector)
+    promote_batch_uc = PromoteNotesBatchUseCase(note_repository=note_repository, projector=projector)
     demote_uc = DemoteNoteUseCase(note_repository=note_repository, projector=projector)
-    archive_uc = ArchiveNoteUseCase(note_repository=note_repository, projector=projector)
-    unarchive_uc = UnarchiveNoteUseCase(note_repository=note_repository, projector=projector)
 
     @server.tool()
     def promote_note(identifier: str) -> dict[str, Any]:
         """Promotes a fleeting note from inbox/ to notes/ after full domain policy validation."""
         result = promote_uc.execute(identifier=identifier)
-        return result.model_dump()
+        return compact_note_result(result=result)
+
+    @server.tool()
+    def promote_notes(identifiers: list[str] | None = None, from_inbox: bool = False) -> dict[str, Any]:
+        """Promotes multiple fleeting notes from inbox/ to notes/ in a single batch call."""
+        result = promote_batch_uc.execute(identifiers=identifiers, from_inbox=from_inbox)
+        return result.to_mcp_dict()
 
     @server.tool()
     def demote_note(identifier: str) -> dict[str, Any]:
         """Demotes a note from notes/ back to inbox/ for revisions."""
         result = demote_uc.execute(identifier=identifier)
-        return result.model_dump()
+        return compact_note_result(result=result)
+
+
+def _register_archive_tools(
+    server: MCPServer,
+    note_repository: NoteRepository,
+    projector: SQLiteEventProjector,
+) -> None:
+    archive_uc = ArchiveNoteUseCase(note_repository=note_repository, projector=projector)
+    unarchive_uc = UnarchiveNoteUseCase(note_repository=note_repository, projector=projector)
 
     @server.tool()
     def archive_note(identifier: str) -> dict[str, Any]:
         """Moves an inactive or deprecated note to archive/."""
         result = archive_uc.execute(identifier=identifier)
-        return result.model_dump()
+        return compact_note_result(result=result)
 
     @server.tool()
     def unarchive_note(identifier: str) -> dict[str, Any]:
         """Restores an archived note strictly to inbox/ for re-evaluation."""
         result = unarchive_uc.execute(identifier=identifier)
-        return result.model_dump()
+        return compact_note_result(result=result)
 
 
 def _parse_language(language: str) -> SupportedLanguage:
