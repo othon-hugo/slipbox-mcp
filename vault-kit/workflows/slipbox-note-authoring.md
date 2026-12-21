@@ -9,8 +9,6 @@ description: Workflow for agents receiving user requests, verifying atomicity, e
 
 This workflow governs how an AI agent receives user input, validates conceptual boundaries, prevents context contamination, researches existing vault assets, and authors atomic permanent notes in the Slipbox.
 
----
-
 ## Stage 1: User Input Reception & Atomicity Triage
 
 When a user requests the creation of a note, the agent must immediately evaluate the conceptual scope against the **Atomicity Law**: _One note = One single concept, insight, principle, or mechanism._
@@ -40,8 +38,6 @@ Never blindly generate a monolithic note for a compound prompt. Instead:
 3. **Propose Roadmap Options**: Recommend drafting a structural MOC Hub or the foundational atomic note.
 4. **Obtain Alignment**: Await user confirmation before writing code or files.
 
----
-
 ## Stage 2: Epistemic Generalization vs. Contextual Conversational Bias
 
 ### 2.1 The Core Law of Epistemic Neutrality
@@ -55,7 +51,7 @@ A Slipbox note is a permanent intellectual reference asset intended to be linked
 - **Contaminated Scenario**: A user is discussing ethics, sociology, and labor displacement, and says: _"Write a note on Artificial Intelligence."_
 - **Wrong Agent Behavior (Contextually Biased)**:
   The agent writes a note titled `Artificial Intelligence` whose opening definition focuses on "a transformative technology that impacts modern human labor, raises ethical concerns, and redefines social governance."
-  _Result_: The note is ruined. A future note on _A_ Search*, *Alpha-Beta Pruning*, or *Convolutional Neural Networks\* cannot cleanly link to it as an abstract computational foundation.
+  _Result_: The note is ruined. A future note on _A_ Search*, _Alpha-Beta Pruning_, or *Convolutional Neural Networks\* cannot cleanly link to it as an abstract computational foundation.
 - **Correct Agent Behavior (Epistemic Generalization)**:
   The agent writes `Artificial Intelligence` as an objective, domain-agnostic computational science:
   > _"Artificial Intelligence is the branch of computer science and applied mathematics dedicated to constructing computational agents that perceive environmental inputs, build internal models, and execute rational decision policies to maximize an objective performance measure."_
@@ -68,8 +64,6 @@ Before drafting any note, answer these three questions:
 1. **Context Stripping**: If this note were read by someone who has zero knowledge of the current chat, does it still read as an objective, universal definition?
 2. **Cross-Domain Reusability**: Can this note serve as a prerequisite in completely unrelated disciplines (e.g., in systems engineering, pure math, or biology)?
 3. **Boundary Placement**: Are local conversational nuances properly relegated to downstream specialization notes or late applications sections?
-
----
 
 ## Stage 3: Vault Reconnaissance (The 4-Tier Search Methodology)
 
@@ -87,8 +81,6 @@ flowchart TD
 3. **Tier 3: Full-Text Search**: Use `search_notes(query="...", folder="all")` or ripgrep across the vault to detect related concepts mentioned in body prose.
 4. **Tier 4: Graph Traversal**: Inspect incoming and outgoing links of neighboring notes to identify reciprocal connection opportunities.
 
----
-
 ## Stage 4: Link Discovery & Bidirectional Graph Weaving
 
 ### 4.1 The 5 Relationship Axes
@@ -104,8 +96,6 @@ Every permanent note must weave connections along these five conceptual dimensio
 ### 4.2 Canonical Target References
 
 Always reference existing vault notes using their canonical `[[YYYYMMDDHHMMSS.slug]]` identifier inside `%% link-block` (slug resolution safely uses `removesuffix(".md")` and preserves slugs ending in `d` or `m`).
-
----
 
 ## Stage 5: Content Authoring & Pre-Flight Quality Verification
 

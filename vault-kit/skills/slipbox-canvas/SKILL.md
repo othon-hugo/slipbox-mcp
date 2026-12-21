@@ -16,8 +16,6 @@ A `.canvas` file is pure data: every node has exact coordinates (`x`, `y`, `widt
 1. **Geometric Incompetence**: Overlapping bounding boxes, edges slicing through unrelated cards, or misplaced group containers caused by guessing coordinates instead of computing layout mathematics.
 2. **Pedagogical Inutility**: Producing a visually neat but intellectually useless "mind map"—unlabeled edges, retyped note text duplicating vault notes, non-existent file paths, or rainbow coloring used as decoration rather than data encoding.
 
----
-
 ## Table of Contents
 
 - **Part I — Slipbox Canvas Design Principles**
@@ -38,8 +36,6 @@ A `.canvas` file is pure data: every node has exact coordinates (`x`, `y`, `widt
 - **Part VI — Anti-Patterns to Avoid**
 - **Part VII — Scenarios: Good vs. Bad LLM Actions**
 - **Part VIII — Pre-Flight Canvas Verification Checklist**
-
----
 
 ## Part I — Slipbox Canvas Design Principles
 
@@ -91,8 +87,6 @@ Use `group` nodes to cluster sub-domains, modules, or jurisdictional branches (e
 ### 6. Scope Discipline — One Domain, One Lifespan
 
 A canvas represents a focused cognitive synthesis, not an omnibus encyclopedia. Keep canvases scoped to a cohesive topic, study domain, or system pipeline. If a canvas approaches 25+ nodes, decompose it into sub-topic canvases interconnected via file links.
-
----
 
 ## Part II — JSON Canvas 1.0 Specification & Vault Integration
 
@@ -152,8 +146,6 @@ Every edge in the `edges` array connects two existing nodes:
 | `toEnd`    | `string` | No       | `"none"` \| `"arrow"`. Default is `"arrow"`.                        |
 | `label`    | `string` | No       | Semantic relationship string. Mandatory for non-hierarchical links. |
 | `color`    | `string` | No       | Canonical color preset matching connection state.                   |
-
----
 
 ## Part III — Deterministic Layout Algorithm & Coordinate Mathematics
 
@@ -215,8 +207,6 @@ ightarrow$ Target `toSide: "left"`.
 ightarrow$ Target `toSide: "left"`. If source is right of target: Source `fromSide: "left"` $
 ightarrow$ Target `toSide: "right"`.
 - **Cross-Tier Avoidance**: If connecting a node in Tier 1 to Tier 3, ensure the edge routes through open horizontal corridors without intersecting Tier 2 node bounding boxes.
-
----
 
 ## Part IV — Canonical Slipbox Canvas Patterns
 
@@ -390,8 +380,6 @@ Used for visual research review and study planning. Compares:
 - **Orange Cards (`"2"`)**: Fleeting drafts in `inbox/` awaiting expansion and review.
 - **Red Cards (`"1"`)**: Missing concepts identified in `link-block` wikilinks that need to be created.
 
----
-
 ## Part V — Slipbox MCP Tooling Workflow (`create_canvas`)
 
 When operating in a vault served by the `slipbox-mcp` server, always delegate canvas file creation to the MCP tool:
@@ -454,8 +442,6 @@ If writing directly to disk without MCP:
 2. Format as valid JSON Canvas 1.0 with top-level `"nodes"`, `"edges"`, and `"metadata"`.
 3. Verify file permissions and validate JSON syntax before completion.
 
----
-
 ## Part VI — Anti-Patterns to Avoid
 
 | Anti-Pattern                                                   | Why It Breaks the Slipbox                                                                         | Correct Approach                                                |
@@ -467,8 +453,6 @@ If writing directly to disk without MCP:
 | **Group Z-Index Occlusion**                                    | Placing a `group` node after member cards renders the container on top, hiding text.              | Group nodes **must precede** member cards in the `nodes` array. |
 | **Unlabeled Cross-Links**                                      | Mind-map radial lines leave relationship semantics to guesswork.                                  | Add descriptive `label` on every lateral or cross-topic edge.   |
 | **The Omnipresent Mega-Canvas**                                | 100+ cards spanning multiple unrelated fields in one massive canvas.                              | Decompose into modular topic MOCs connected by links.           |
-
----
 
 ## Part VII — Scenarios: Good vs. Bad LLM Actions
 
@@ -488,8 +472,6 @@ If writing directly to disk without MCP:
      - Embeds the notes as real `file` nodes with green color (`"4"`).
      - Connects them with labeled edges matching their legal doctrine: `"institui e subordina"`, `"personaliza-se como"`.
 
----
-
 ### Scenario 2: Request for an Ambiguous Mind Map
 
 - **User Prompt**: _"Make a mind map for compiler architecture."_
@@ -505,8 +487,6 @@ If writing directly to disk without MCP:
   > - _Embedded file nodes for existing notes in `notes/`._
   > - _Strictly labeled directional edges (`"emite tokens para"`, `"constrói AST para"`)._
   >   The agent then computes bounding-box positions and invokes `create_canvas`.
-
----
 
 ## Part VIII — Pre-Flight Canvas Verification Checklist
 

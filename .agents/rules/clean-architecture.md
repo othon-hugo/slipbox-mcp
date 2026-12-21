@@ -1,23 +1,17 @@
 # Clean Architecture Rules for Slipbox MCP
 
-This document defines the architectural boundaries, dependency directions, and structural invariants of the Slipbox MCP Beta codebase.
+This document defines the architectural boundaries, dependency directions, and structural invariants of the Slipbox MCP codebase.
 
 ## 1. The Four Concentric Layers
 
 The codebase is organized into four concentric layers following Clean Architecture and Domain-Driven Design (DDD):
 
-```text
-[Interfaces] (MCP Server, CLI)
-    │
-    ▼
-[Application] (Commands, Queries, Normalization, DTOs)
-    │
-    ▼
-[Domain] (Entities, Value Objects, Enums, Domain Events, Policies, Repositories)
-    ▲
-    │ (Implements abstract repository interfaces)
-[Infrastructure] (AST Parser, Atomic Filesystem, SQLite Read Model)
-```
+1. Interfaces (MCP Server, CLI)
+2. Application (Commands, Queries, Normalization, DTOs)
+3. Domain (Entities, Value Objects, Enums, Domain Events, Policies, Repository Interfaces)
+4. Infrastructure (AST Parser, Atomic Filesystem, SQLite Read Model)
+
+Infrastructure implements the abstract repository interfaces defined by the Domain.
 
 ### Layer 1: Domain (`src/slipbox/domain/`)
 
@@ -27,7 +21,8 @@ The codebase is organized into four concentric layers following Clean Architectu
   - `value_objects.py`: Immutable value objects (`NoteId`, `Slug`, `NoteAbstract`, `TimestampDate`, `Wikilink`, `Tag`).
   - `models.py`: Aggregate roots and entities (`Note`, `NoteMetadata`, `NoteBody`, `CanvasMap`).
   - `events.py`: Domain events (`NoteCreatedEvent`, `NotePromotedEvent`, `NoteDemotedEvent`, `NoteArchivedEvent`, `NoteSlugRenamedEvent`).
-  - `policies.py`: Specification and Rule Object Pattern (`PermanentNotePolicy`, `FleetingNotePolicy`, `NoteRule`, `PolicyContext`).
+  - `markdown_sections.py`: Pure helpers for locating, extracting, and replacing Markdown heading sections outside code fences.
+  - `policies/`: Modular Specification and Rule Object package (`base.py`, `metadata_rules.py`, `content_rules.py`, `backmatter_rules.py`, `composite.py`) exporting `PermanentNotePolicy`, `FleetingNotePolicy`, `NoteRule`, and `PolicyContext`.
   - `repositories.py`: Abstract Protocol interfaces (`NoteRepository`, `CanvasRepository`).
 - **Invariants**:
   - Never import from `application`, `infrastructure`, or `interfaces`.
@@ -37,9 +32,9 @@ The codebase is organized into four concentric layers following Clean Architectu
 
 - **Role**: Orchestrates domain objects and use cases. Knows what to do, not how to store.
 - **Components**:
-  - `dtos.py`: Input/output data transfer objects and `ToolResult[T]`.
-  - `commands/`: Mutation use cases (`CreateNote`, `PromoteNote`, `DemoteNote`, `ArchiveNote`, `UnarchiveNote`, `RenameSlug`, `UpdateTitle`, `UpdateAbstract`, `UpdateBody`, `PatchBodyPattern`, `AddNoteLink`, `RemoveNoteLink`, etc.).
-  - `queries/`: Read-only queries (`ReadNote`, `InspectNote`, `TraceConnections`, `AuditNote`, `SearchNotes`).
+  - `dtos.py`: Input/output data transfer objects (`NoteDTO`, `NoteMutationSummaryDTO`, `CreateNoteDTO`) and `ToolResult[T]` with compact `to_mcp_dict()`.
+  - `commands/`: Mutation use cases (`CreateNote`, `PromoteNote`, `PromoteNotesBatch`, `DemoteNote`, `ArchiveNote`, `UnarchiveNote`, `RenameSlug`, `UpdateTitle`, `UpdateAbstract`, `UpdateBody`, `PatchBodyPattern`, `ReplaceSection`, `AddNoteLink`, `AddNoteLinksBatch`, `AddGlossaryTerm`, `AddGlossaryTermsBatch`, etc.).
+  - `queries/`: Read-only queries (`ReadNote`, `InspectNote`, `TraceConnections`, `AuditNote`, `AuditNotesBatch`, `AuditFrontmatter`, `AuditBackmatter`, `AuditFileReferences`).
   - `services/`: Domain-adjacent application services (`NormalizationService`).
 - **Invariants**:
   - Interacts with infrastructure exclusively via abstract interfaces defined in the domain layer.
@@ -61,12 +56,10 @@ The codebase is organized into four concentric layers following Clean Architectu
 
 - **Role**: Entrypoints and delivery mechanisms for agents and humans.
 - **Components**:
-  - `mcp/`: FastMCP server exposing domain-oriented tools and `slipbox://` resources.
-  - `cli/`: Command-line interface with `--sync-db`, `--transport`, `--slipbox-path`.
+  - `mcp/`: FastMCP server (`server.py`), server CLI entrypoint (`entrypoint.py` for `slipbox-mcp`), domain-oriented tools (`tools/`), and `slipbox://` resources.
+  - `cli/`: Administrative Typer CLI (`app.py`, `context.py`, `output.py`, `commands/note.py`, `commands/vault.py` for `slipbox-cli`).
 - **Invariants**:
-  - Tools are thin facades: they parse input into DTOs, invoke use cases, and wrap the response in `ToolResult[T]`.
-
----
+  - Tools are thin facades: they parse input into DTOs, invoke use cases, and return compact serialized responses via `to_mcp_dict()` / `compact_note_result()`.
 
 ## 2. Invariant: Strict Relative Paths
 
@@ -74,14 +67,10 @@ The codebase is organized into four concentric layers following Clean Architectu
 - Absolute paths are strictly forbidden in internal representations.
 - Path normalization must prevent directory traversal (`..`) and escape outside the vault.
 
----
-
 ## 3. Invariant: Two-Phase Atomic Writes & Compensating Rollbacks
 
 - File modifications must write to a temporary file (`.tmp.PID.UUID`) in the target directory first, sync to disk, and atomically replace (`os.replace`) the destination.
 - In multi-file operations (e.g., `rename_note_slug` updating backlinks across 20 files), all changes must record a reverse action. If any write fails, all previous writes must roll back immediately.
-
----
 
 ## 4. Invariant: Zero Emojis and Readable Code
 

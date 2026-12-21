@@ -9,14 +9,10 @@ description: Workflow for understanding user domain goals, auditing vault covera
 
 This workflow guides agents in scoping new study tracks or technical domains, identifying missing knowledge assets in the vault, generating an interactive dual concept graph, and offering a decision roadmap to the user.
 
----
-
 ## Stage 1: Domain Elicitation & Intent Analysis
 
 1. **Elicit the Core Domain**: Identify whether the user's objective is broad mastery (e.g., "Compiler Engineering", "Constitutional Law"), targeted mechanism understanding (e.g., "Raft Consensus"), or system design synthesis.
 2. **Identify Theoretical Boundaries**: Distinguish between fundamental models, intermediate representations, concrete algorithms, and runtime systems.
-
----
 
 ## Stage 2: Vault Pre-Reconnaissance & Inventory Census
 
@@ -25,8 +21,6 @@ Before presenting any proposal, run a systematic audit of the current vault stat
 1. **Existing Permanent Notes (`notes/`)**: Inventory all mastered concepts in the domain.
 2. **Fleeting Notes in Inbox (`inbox/`)**: Identify existing drafts that should be qualified and promoted rather than recreated.
 3. **Knowledge Gaps**: Identify missing prerequisite models, specialized mechanisms, and downstream applications.
-
----
 
 ## Stage 3: The Mandatory Dual Graph Visualization Format
 
@@ -55,8 +49,6 @@ Provide a granular matrix detailing every proposed note, its current status, ato
 | Conceito / Título    | Categoria / Eixo          | Status no Cofre                                           | Escopo Atômico Proposto                                          | Ação Recomendada                   |
 | :------------------- | :------------------------ | :-------------------------------------------------------- | :--------------------------------------------------------------- | :--------------------------------- |
 | **Nome do Conceito** | Teórico / Mecanismo / MOC | `Permanente (notes/)` / `Rascunho (inbox/)` / `Nova Nota` | Resumo de 1 frase definindo a fronteira conceitual única da nota | Promover / Enriquecer / Criar Nova |
-
----
 
 ## Stage 4: Actionable Roadmap & Decision Tree
 

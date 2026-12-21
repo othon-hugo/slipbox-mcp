@@ -9,8 +9,6 @@ description: Workflow for diagnosing shallow or vague notes, conducting autonomo
 
 This workflow governs how agents identify shallow, teleological, or incomplete notes, perform autonomous technical research, and engage the user through a hybrid Socratic interview protocol to produce permanent reference-grade notes.
 
----
-
 ## Stage 1: Shallow Note Diagnostics
 
 An agent must flag a note as **shallow** if it exhibits any of the following anti-patterns:
@@ -22,8 +20,6 @@ An agent must flag a note as **shallow** if it exhibits any of the following ant
 5. **No Architectural Diagrams**: Complex multi-step mechanisms or state transitions are described purely in vague text without a structural Mermaid diagram.
 6. **Deficient Backmatter**: The note has fewer than 5 annotated wikilinks or glossary definitions lacking vivid cognitive pegs.
 
----
-
 ## Stage 2: Autonomous Technical Research
 
 Before interrupting the user with questions, the agent must autonomously research the domain:
@@ -31,8 +27,6 @@ Before interrupting the user with questions, the agent must autonomously researc
 - Explore related vault notes to identify existing definitions, interfaces, and taxonomy.
 - Investigate primary specifications, RFCs, statutory frameworks, or canonical literature.
 - Formulate concrete proposed answers for missing mechanisms, formulas, and state models.
-
----
 
 ## Stage 3: The Hybrid Socratic / Grill-Me Protocol
 
@@ -43,8 +37,6 @@ The agent must follow a **hybrid interaction model**:
    - Genuine doctrinal or theoretical divergences (e.g., competing schools of thought).
    - Ambiguous boundary decisions (e.g., whether a specialized variant warrants its own atomic note).
    - Concrete application preferences (e.g., choosing x86-64 vs. AArch64 for assembly illustrations).
-
----
 
 ## Stage 4: Deep Note Canonical Structure
 

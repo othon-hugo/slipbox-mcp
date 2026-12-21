@@ -8,8 +8,6 @@ trigger: always_on
 
 This rule governs conceptual precision, expository sequencing, and vocabulary discipline across all Slipbox notes. It ensures that notes are written as permanent, objective reference assets rather than transient conversational explanations.
 
----
-
 ## 1. Definition Before Context (Sequencing Standard)
 
 When explaining any institute, mechanism, theory, or technology, the agent must adhere to this invariant expository sequence:
@@ -27,8 +25,6 @@ When explaining any institute, mechanism, theory, or technology, the agent must 
   > _"O controle de constitucionalidade é um instrumento fundamental para a manutenção do Estado de Direito, pois impede que leis abusivas violem os direitos e garantias fundamentais do cidadão."_
 - **Good (Direct Structural Definition)**:
   > _"Controle de constitucionalidade é o mecanismo jurisdicional de verificação da conformidade vertical de atos normativos infraconstitucionais em relação às normas formais e materiais da Constituição."_
-
----
 
 ## 2. Analytical Neutrality (Ban on Evaluative Fluff)
 
@@ -49,8 +45,6 @@ Every claim must be grounded in measurable, countable, or statutory characterist
 - **Good (Verifiable Technical Characteristics)**:
   > _"O protocolo Raft é um algoritmo de consenso distribuído para máquinas de estados replicadas que decompõe a coordenação de consenso em três subproblemas independentes: eleição de líder, replicação de log e garantia de segurança."_
 
----
-
 ## 3. Clear Semantic Boundaries
 
 Maintain strict semantic separation between adjacent conceptual categories:
@@ -61,13 +55,9 @@ Maintain strict semantic separation between adjacent conceptual categories:
 | **Concept vs. Instance** | The theoretical abstraction vs. the concrete software/tool implementing it. | `Modelo Relacional` (abstract data model) vs. `PostgreSQL` (specific database engine).         | Stating that relational databases require SQL (SQL is an implementation language, not the mathematical model). |
 | **Mechanism vs. Policy** | The concrete operational machinery vs. the overarching goal or rule.        | `Two-Phase Locking (2PL)` (the lock mechanism) vs. `Serializabilidade` (the concurrency goal). | Treating the goal as the mechanism itself.                                                                     |
 
----
-
 ## 4. Plain-Text Terminology in Prose & Backmatter-Only Links
 
 Conceptual terms referenced in the body prose must be written strictly as **plain text** (never as inline wikilinks `[[...]]` or inline Markdown links `[text](destination)`), except when illustrating syntax inside fenced code blocks or inline code spans. All graph connections and term definitions belong exclusively in `%% link-block` and `%% glossary-block`.
-
----
 
 ## 5. Glossary Block Specification (`glossary-block`)
 

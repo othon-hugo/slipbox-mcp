@@ -4,15 +4,11 @@
 
 This rule governs conceptual scope for any note created, edited, or evaluated in the Slipbox. It enforces the foundational Zettelkasten law: **One Note = One Idea**. It requires the agent to actively intervene ("confront" the user constructively) whenever a user request violates atomicity.
 
----
-
 ## The Atomicity Standard
 
 - **Single Conceptual Focus**: A note must explain exactly one mechanism, concept, entity, legal institute, algorithm, or principle.
 - **Composability**: A note is properly atomic when it can be linked as an independent premise or dependency in multiple unrelated contexts without dragging in irrelevant topics.
 - **Length vs. Atomicity**: Atomicity is about **conceptual unity**, not brevity. A deep, comprehensive explanation of a single mechanism (e.g., _Two-Phase Commit Protocol_) is atomic even at 10,000 characters. A brief summary comparing _SQL vs. NoSQL_ in 2,000 characters is non-atomic and strictly forbidden.
-
----
 
 ## Signals of Compound (Non-Atomic) Requests
 
@@ -22,8 +18,6 @@ Intervene immediately when a user prompt contains any of the following triggers:
 2. **Taxonomic Overviews / Domain Surveys**: Prompts requesting an entire domain, model, or system (e.g., _"Explain the Brazilian Tax System and all taxes"_, _"Cover all OSI 7 layers"_).
 3. **Overarching Framework + All Sub-Variants**: Prompts bundling a master protocol with all of its implementations or grant types (e.g., _"Write a note on OAuth 2.0 with all its grant flows"_).
 4. **Theory + Concrete Implementations**: Bundling an abstract concept with specific tools (e.g., _"Explain Relational Theory, PostgreSQL, and MySQL"_).
-
----
 
 ## The Mandatory Pushback / Confrontation Workflow
 
@@ -35,8 +29,6 @@ When a compound request is detected:
    - Identify the Map of Content (MOC) / Hub note if an overview is needed.
    - List the individual atomic notes required for each distinct sub-concept.
 4. **Offer Options**: Ask whether to draft the MOC Hub note first or begin with the primary foundational atomic note.
-
----
 
 ## Scenarios: Good vs. Bad LLM Actions
 
@@ -76,8 +68,6 @@ When a compound request is detected:
   > 4. _`gRPC` (Atomic note on Protocol Buffers, HTTP/2 multiplexing, and remote procedure call semantics)._
   >
   > _Shall we start by authoring the `API Architectural Paradigms` hub note, or would you like to begin directly with `Representational State Transfer (REST)`?"_
-
----
 
 ### Scenario 2: Broad Macro-Domain
 

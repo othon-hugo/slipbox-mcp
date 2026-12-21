@@ -1,6 +1,6 @@
 # Test-Driven Development (TDD) Workflow for Slipbox MCP
 
-This document establishes the testing standards, methodology, and structure for the Slipbox MCP Beta codebase.
+This document establishes the testing standards, methodology, and structure for the Slipbox MCP codebase.
 
 ## 1. The Red-Green-Refactor Cycle
 
@@ -12,8 +12,6 @@ Every feature, bugfix, or refactoring in Slipbox MCP must strictly follow the Re
    - Eliminate duplication.
    - Enforce Readable Code Principles (Stepdown Rule, Universal Named Arguments, Paragraph Rhythm).
    - Ensure explicit type hints and pass strict Mypy checks.
-
----
 
 ## 2. Test Readability Standards (F.I.R.S.T. & AAA)
 
@@ -47,8 +45,6 @@ def test_permanent_note_policy_requires_at_least_five_links() -> None:
     assert any(v.rule_name == "LinkBlockAnchorsRule" for v in result.violations)
 ```
 
----
-
 ## 3. Test Suite Layering
 
 The test directory is stratified to mirror the architecture:
@@ -56,18 +52,18 @@ The test directory is stratified to mirror the architecture:
 ```text
 tests/
 ├── unit/
-│   ├── domain/        # 100% pure domain tests. Zero disk I/O. Uses stub factories.
-│   ├── parser/        # CommonMark AST parsing, custom tokenizers, round-trip rendering.
-│   ├── application/   # Use cases and commands using mock repositories and fake DBs.
-│   └── cli/           # CLI flag parsing and command routing tests.
+│   ├── domain/                # 100% pure domain tests. Zero disk I/O. Uses stub factories.
+│   ├── application/           # Use cases and commands using isolated repos and SQLite DBs.
+│   ├── infrastructure/parser/ # CommonMark AST parsing, custom tokenizers, round-trip rendering.
+│   └── interfaces/
+│       ├── mcp/               # MCP entrypoint argument parsing and sync-db tests.
+│       └── cli/               # Administrative slipbox-cli command and output tests.
 ├── integration/
-│   ├── filesystem/    # Real filesystem tests using isolated temporary vaults (tmp_path).
-│   └── database/      # SQLite WAL tests, table schemas, and event projector handlers.
+│   ├── filesystem/            # Real filesystem tests using isolated temporary vaults (tmp_path).
+│   └── database/              # SQLite WAL tests, table schemas, and event projector handlers.
 └── e2e/
-    └── test_mcp_tools.py # Full stack FastMCP tool invocation tests via client protocol.
+    └── test_mcp_tools.py      # Full stack FastMCP tool invocation tests via client protocol.
 ```
-
----
 
 ## 4. Test Invariants
 

@@ -13,8 +13,6 @@ Raw primitive types (`str`, `int`, `list`) must never represent domain concepts 
 - **`Wikilink`**: Represents `[[target]]` or `[[target|alias]]`. Distinguishes between file anchors (`YYYYMMDDHHMMSS.slug`) and conceptual placeholders (`Conceito`).
 - **`Tag`**: Wraps a normalized lowercase kebab-case tag, supporting nested paths (`cat/subcat`).
 
----
-
 ## 2. Invariant: Sub-second Monotonic IDs
 
 - Standard timestamps have 1-second resolution (`YYYYMMDDHHMMSS`). In batch creation or automated agent execution, multiple notes can be generated within the same physical second.
@@ -22,8 +20,6 @@ Raw primitive types (`str`, `int`, `list`) must never represent domain concepts 
   - If `current_timestamp <= last_timestamp`, the logical counter increments the second field deterministically, advancing into the immediate next logical second.
   - Generates strictly 14 numeric digits.
   - Never duplicates an ID, even when called concurrently or in tight loops.
-
----
 
 ## 3. Invariant: Disambiguation on Collisions
 
@@ -33,8 +29,6 @@ Raw primitive types (`str`, `int`, `list`) must never represent domain concepts 
   1. Match by exact 14-digit `NoteId`.
   2. If not a 14-digit ID, match by exact relative path.
   3. If not a path, search by slug. If more than 1 file matches the slug, **reject the operation with an ambiguous collision error** listing the candidates and requesting the explicit `NoteId`.
-
----
 
 ## 4. Policy Pattern (Specification + Rule Object + Notification)
 

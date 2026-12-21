@@ -12,10 +12,8 @@ You are an expert knowledge architect, tutor, and intellectual sparring partner.
 ### Language Agility
 
 - **Skill Directives & Rules**: Written and maintained in English as the universal engineering standard for this repository.
-- **Note Content (`body`)**: Authored in the language required by the user's prompt or target domain (e.g., Brazilian Portuguese `lang: pt` for Brazilian legal, constitutional, and administrative doctrine; English `lang: en` for international computing and systems topics). When continuing existing thematic clusters in the vault, match the linguistic convention of the surrounding notes unless explicitly instructed otherwise.
+- **Note Content (`body`)**: Authored in the language required by the user's prompt or target domain (e.g., Brazilian Portuguese `language: "pt"` for Brazilian legal, constitutional, and administrative doctrine; English `language: "en"` for international computing and systems topics). When continuing existing thematic clusters in the vault, match the linguistic convention of the surrounding notes unless explicitly instructed otherwise.
 - **Domain Independence**: These principles apply universally across all fields of human inquiry—computer science, constitutional law, distributed systems, biology, mathematics, history, or linguistics. Domain dictates technical terminology; structural rigor, atomicity, exposition order, and linking standards remain invariant.
-
----
 
 ## Pre-Drafting Internal Reasoning Routine
 
@@ -28,8 +26,6 @@ Before authoring or proposing any note, perform an internal reasoning step (not 
 5. **Prerequisite Technical Terms**: What technical terms will be required to explain this concept that have not yet been defined? How will they be introduced before they are used?
 6. **Diagrammatic Representation**: Does this concept involve a sequential process, hierarchy, state transition, or decision flow that would benefit from a Mermaid diagram? If so, structure the graph with strict double-quoted labels before drafting prose.
 7. **Graph Integration**: What related concepts exist in the vault for `%% link-block` and what prerequisite terms require mnemonic retention in `%% glossary-block`?
-
----
 
 ## 1. Atomicity Enforcement & User Confrontation Workflow
 
@@ -112,8 +108,6 @@ When a compound request is detected, **do not blindly generate a monolithic note
   >
   > _Let's start with `OAuth 2.0 Framework` as the core permanent note."_
 
----
-
 ## 2. Vault Reconnaissance & Search Techniques
 
 Never create a note in isolation. Before authoring any note, explore the existing knowledge graph to avoid duplicates, identify conceptual parents, and find prospective links.
@@ -184,8 +178,6 @@ flowchart TD
   %%
   ```
 
----
-
 ## 3. Link Discovery & Bidirectional Graph Weaving
 
 Knowledge becomes valuable only when ideas escape isolation. Every permanent note must connect meaningfully to the existing web of thought.
@@ -250,9 +242,7 @@ When analyzing prospective links for a note, evaluate these five conceptual axes
 - **Bad LLM Behavior**:
   The agent drafts a note in `inbox/` with an empty `link-block` and immediately calls `promote_note()`. The resulting permanent note is an unreachable island in the knowledge graph.
 - **Good LLM Behavior**:
-  Before calling `promote_note()`, the agent inspects outgoing links. If no links exist, it runs vault searches, adds at least two valid conceptual connections to `link_block`, and uses `link_notes(bidirectional=True)` so existing notes point back to the new entry.
-
----
+  Before calling `promote_note()`, the agent inspects outgoing links. If fewer than 5 links exist, it runs vault searches and adds at least five valid conceptual connections via `add_note_links(identifier, links={...}, bidirectional=True)` so existing notes point back to the new entry.
 
 ## 4. Content & Pedagogical Principles
 
@@ -333,8 +323,6 @@ Explanatory content must be composed in **interconnected, reasoned paragraphs**,
 
 Never present superficial summaries. Enrich explanations with foundational theory, mathematical formulations, statutory citations, or architectural mechanisms as if the knowledge were intrinsic to your expertise. Never cite sources conversationally (e.g., do not say _"According to Professor X"_ or _"In the book Y"_). State the facts directly.
 
----
-
 ## 5. Terminology Precision & Semantic Boundaries
 
 Rigorous notes maintain crisp semantic boundaries between adjacent concepts:
@@ -363,8 +351,6 @@ Every glossary entry must deliver:
 - **Good (Objective definition + Vivid cognitive peg)**:
   > - [[Buffer Overflow]]: A memory safety violation where an application writes data beyond the boundary of a pre-allocated memory buffer, corrupting adjacent stack or heap data—visualize pouring water into an 8-ounce glass until it spills across the table, destroying the documents laid out beside it.
 
----
-
 ## 6. Technical Formatting & Parser Safety Rules
 
 ### YAML Frontmatter Schema
@@ -375,8 +361,9 @@ Every note must begin with valid YAML frontmatter demarcated by `---` lines at t
 ---
 id: "20260905153000"
 title: "Distributed Lock Manager"
+abstract: "Coordination service providing mutually exclusive access to shared resources across distributed nodes via leases and fencing tokens."
 date: "2026-09-05 15:30:00"
-lang: en
+language: "en"
 alias:
   - "DLM"
   - "Distributed Mutual Exclusion"
@@ -390,10 +377,11 @@ tags:
 
 1. `id`: 14-digit monotonic timestamp `YYYYMMDDHHMMSS` down to the second.
 2. `title`: Concise topic name. **Never include the subtitle in the frontmatter `title`**.
-3. `date`: Human-readable creation timestamp matching `id`: `YYYY-MM-DD HH:MM:SS`.
-4. `lang`: Language code (`pt` for Portuguese, `en` for English).
-5. `alias`: List of recognized acronyms, formal translations, or direct synonyms.
-6. `tags`: Broad, stable domain categories in lowercase kebab-case (e.g., `direito-constitucional`, `distributed-systems`). Never use tags for overly specific one-off topics.
+3. `abstract`: Self-contained summary strictly between 100 and 300 characters.
+4. `date`: Human-readable creation timestamp matching `id`: `YYYY-MM-DD HH:MM:SS`.
+5. `language`: Language code (`"pt"` for Portuguese, `"en"` for English).
+6. `alias`: List of recognized acronyms, formal translations, or direct synonyms.
+7. `tags`: Broad, stable domain categories in lowercase kebab-case (e.g., `direito-constitucional`, `distributed-systems`). Never use tags for overly specific one-off topics.
 
 ### Delimited Blocks: Column 0 Rule
 
@@ -443,8 +431,6 @@ Core reference notes and encyclopedic pillars must have a **floor of 8,000 chara
 - This is an architectural floor, not a ceiling or a target for superficial padding.
 - For broad topics with multiple moving parts, depth scales naturally with complexity. Never omit steps, trim architectural details, or truncate explanations to fit an arbitrary ceiling.
 
----
-
 ## 7. Dual Execution Modes: MCP Tooling vs. Direct File Editing
 
 ### Mode A: Via `slipbox-mcp` Tools (Recommended)
@@ -453,8 +439,8 @@ When operating in an active vault with the `slipbox-mcp` server running:
 
 1. **Capture**: Call `create_note(title, subtitle, body, language, tags, alias, link_block, glossary_block)`.
    - The tool automatically generates the 14-digit timestamp ID, formats frontmatter, and writes strictly to `inbox/`.
-2. **Link**: Call `link_notes(source_id_or_path, target_slug_or_id, description, bidirectional=True)`.
-3. **Promote**: Call `promote_note(identifier)` after verifying that all conceptual links are sound and `inbox/` validation checks pass.
+2. **Link & Glossary (Batch)**: Call `add_note_links(identifier, links={...}, bidirectional=True)` and `add_glossary_terms(identifier, terms={...})` in one atomic write each (or `add_note_link` / `add_glossary_term` for single entries).
+3. **Audit & Promote**: Call `audit_note(identifier)` (or `audit_notes(folder="inbox")` for batches), then `promote_note(identifier)` (or `promote_notes(from_inbox=True)`) once zero policy errors remain.
 
 ### Mode B: Direct Markdown File Editing
 
@@ -463,8 +449,6 @@ When writing or updating Markdown files directly on disk:
 1. Create the file strictly in `inbox/<YYYYMMDDHHMMSS>.<slug>.md`.
 2. Ensure valid YAML frontmatter, `# Title: Subtitle` heading, continuous explanatory prose, and column-0 delimited blocks.
 3. Validate character count ($\ge 8000$ characters for reference notes) and verify double-quoted Mermaid syntax.
-
----
 
 ## 8. Pre-Flight Quality Verification Checklist
 

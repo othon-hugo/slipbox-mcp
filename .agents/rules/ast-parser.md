@@ -10,8 +10,6 @@ All document parsing and structural mutations must use a mature CommonMark Abstr
   - Regular expressions must **never** be used for whole-document parsing, frontmatter extraction, heading detection, or link extraction.
   - Regex is strictly confined to targeted body-level string replacement via `patch_note_body_pattern`.
 
----
-
 ## 2. Tokenizer Architecture & Custom Delimiters
 
 Slipbox notes contain specialized domain blocks and syntax:
@@ -23,8 +21,6 @@ Slipbox notes contain specialized domain blocks and syntax:
 3. **Wikilinks**: `[[target]]` or `[[target|display]]` syntax.
    - Parsed as custom inline tokens (`wikilink`).
    - Categorized into file anchors (`YYYYMMDDHHMMSS.slug`) and conceptual terms (`Termo`).
-
----
 
 ## 3. Round-Trip Fidelity & Surgical Modifications
 

@@ -4,8 +4,6 @@
 
 This rule governs how notes are connected within the Slipbox vault. The value of a Zettelkasten is determined by the density and semantic precision of its graph connections. This rule establishes mandatory pre-drafting link search, strict wikilink syntax, annotated relation standards, and zero-orphan enforcement.
 
----
-
 ## 1. Mandatory Pre-Drafting Reconnaissance
 
 Before authoring any note or establishing links, the agent must perform reconnaissance on the vault:
@@ -14,16 +12,12 @@ Before authoring any note or establishing links, the agent must perform reconnai
 2. **Identify Existing Canonical Notes**: If a related concept already exists as a note, link directly to its canonical identifier `[[YYYYMMDDHHMMSS.slug]]`.
 3. **Prevent Duplication**: Never create a note whose core concept already exists in the vault. Deepen the existing note or link to it as a specialization.
 
----
-
 ## 2. Backmatter-Only Links Invariant
 
 All wikilinks (`[[...]]`) and Markdown links (`[text](destination)`) are strictly prohibited inside the body prose (everything before `%% link-block` / `%% glossary-block`), except when quoted literally inside fenced/indented code blocks or inline code spans (`` `...` ``).
 
 - **In Prose**: Refer to concepts using clean plain text only.
 - **In Backmatter**: Register every note connection in `%% link-block` via `add_note_link` and every conceptual term definition in `%% glossary-block` via `add_glossary_term`.
-
----
 
 ## 3. Wikilink Syntax Standards
 
@@ -33,8 +27,6 @@ Every link in the knowledge graph falls into one of two categories:
 | :---------------------- | :------------------------ | :-------------------------- | :---------------------------------------------------------- |
 | **Existing Vault Note** | `[[YYYYMMDDHHMMSS.slug]]` | `[[20260530121554.estado]]` | The target file already exists in `inbox/` or `notes/`.     |
 | **Prospective Concept** | `[[Title Case Concept]]`  | `[[Soberania Estatal]]`     | The concept is a planned or unformalized note in the graph. |
-
----
 
 ## 4. Annotated Relationship Law in `link-block`
 
@@ -68,16 +60,12 @@ Every entry in `%% link-block` must be formatted as:
   %%
   ```
 
----
-
 ## 5. Zero-Orphan Rule for Permanent Notes
 
 An orphan is a note with zero incoming and zero outgoing links.
 
 - **Promotion Invariant**: No fleeting note in `inbox/` may be promoted to `notes/` without at least **five outgoing conceptual links** in its `%% link-block` and **zero inline links** in its body prose.
 - **Bidirectional Weaving**: Whenever possible, connect new notes reciprocally using `add_note_link(identifier, target, description, bidirectional=True)` so existing notes point back to the new entry.
-
----
 
 ## 6. Scenarios: Good vs. Bad LLM Linking
 

@@ -25,8 +25,8 @@ flowchart TD
     Ref --> Prom["promote_note(identifier)"]
 ```
 
-1. **Run `audit_note`**: Diagnose policy violations (abstract length, missing links, glossary entries).
-2. **Run `audit_frontmatter` & `audit_backmatter`**: Validate YAML syntax, date formatting, and block delimiters.
+1. **Run `audit_note` / `audit_notes`**: Diagnose policy violations across a single note or a whole batch/folder (`audit_notes(folder="inbox")`), including abstract length, prose depth floor, inline links, Mermaid quoting, callouts, links, and glossary entries.
+2. **Run `audit_frontmatter` & `audit_backmatter`**: Validate YAML syntax, date formatting, block delimiters, and prose link leakage.
 3. **Run `audit_file_references`**: Verify that all wikilinks resolve to valid files without broken anchors.
 
 ---
@@ -62,6 +62,6 @@ Verify that the note strictly adheres to **Definition Before Context**:
 
 Once all audits pass with zero violations:
 
-1. Call `promote_note(identifier)` to move the note from `inbox/` to `notes/`.
+1. Call `promote_note(identifier)` (or `promote_notes(from_inbox=True)` for validated batches) to move notes from `inbox/` to `notes/`.
 2. Call `sync_read_model()` to update the global SQLite index.
 3. Call `inspect_vault_health()` to ensure zero broken links, updated tag taxonomy, and healthy graph metrics.
