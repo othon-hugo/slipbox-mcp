@@ -8,7 +8,7 @@ This repository implements the **Slipbox MCP server** (`slipbox-mcp`) and **admi
 - **`src/slipbox/`**: Four-layer Clean Architecture Python package (`domain/`, `application/`, `infrastructure/`, `interfaces/`).
 - **`tests/`**: Stratified test suite mirroring `src/slipbox/` (`unit/`, `integration/`, `e2e/`).
 - **`docs/`**: Design specifications (`docs/specs/`) and implementation plans (`docs/plans/`).
-- **`vault-kit/`**: Distributable agent protocol, rules, skills, and workflows intended for **Slipbox vault users** (`AGENTS.template.md`, `agents/`, `rules/`, `skills/`, `workflows/`).
+- **`src/slipbox/_assets/vault_kit/`**: Distributable agent protocol, rules, skills, and workflows intended for **Slipbox vault users** (`AGENTS.template.md`, `agents/`, `rules/`, `skills/`, `workflows/`).
 
 ## Core Engineering Standards
 

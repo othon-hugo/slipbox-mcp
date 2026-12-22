@@ -32,6 +32,20 @@ def test_asset_loader_discovers_all_thirteen_vault_kit_assets() -> None:
     assert "workflows/slipbox-note-authoring.md" in logical_paths
 
 
+def test_asset_loader_fails_closed_when_packaged_resource_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setattr("slipbox.infrastructure.assets.loader._locate_packaged_root", lambda: None)
+    loader = VaultKitAssetLoader()
+
+    # Act & Assert
+    with pytest.raises(KitAssetLoadError) as exc_info:
+        loader.list_assets()
+
+    assert "slipbox/_assets/vault_kit" in exc_info.value.message
+
+
 def test_asset_loader_classifies_categories_correctly() -> None:
     # Arrange
     loader = VaultKitAssetLoader()

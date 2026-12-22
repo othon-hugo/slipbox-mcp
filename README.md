@@ -244,7 +244,7 @@ vault/
 
 ### Native Prompts & Server Instructions
 
-The server ships concise `instructions` on `MCPServer` and exposes all four packaged `vault-kit/workflows/` guides as native MCP Prompts:
+The server ships concise `instructions` on `MCPServer` and exposes all four packaged `vault_kit/workflows/` guides as native MCP Prompts:
 
 | Prompt                   | Purpose                                                                            |
 | :----------------------- | :--------------------------------------------------------------------------------- |
@@ -290,6 +290,7 @@ src/slipbox/
 │   └── dtos.py              # ToolResult, NoteDTO, NoteMutationSummaryDTO, CreateNoteDTO
 ├── infrastructure/          # External adapters, persistence, and parsers
 │   ├── assets/              # Packaged vault-kit loader (importlib.resources)
+│   ├── _assets/vault_kit/   # Distributable agent rules, skills, workflows, templates
 │   ├── clients/             # Multi-platform MCP client registry (5 IDEs/clients)
 │   ├── filesystem/          # Two-phase atomic writes, collision-free backups, rollback context
 │   ├── parser/              # CommonMark AST engine (markdown-it-py), round-trip serializer
@@ -304,7 +305,7 @@ src/slipbox/
 
 ### Key Assets
 
-- **Distributable Vault Kit (`vault-kit/`)**: [`AGENTS.template.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/vault-kit/AGENTS.template.md), [`agents/slipbox-architect.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/vault-kit/agents/slipbox-architect.md), [`rules/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/rules), [`skills/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/skills) (`slipbox-notes`, `slipbox-mcp`, `slipbox-canvas`), and [`workflows/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/workflows).
+- **Distributable Vault Kit (`src/slipbox/_assets/vault_kit/`)**: [`AGENTS.template.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/src/slipbox/_assets/vault_kit/AGENTS.template.md), [`agents/slipbox-architect.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/src/slipbox/_assets/vault_kit/agents/slipbox-architect.md), [`rules/`](https://github.com/othonhugo/slipbox-mcp/tree/main/src/slipbox/_assets/vault_kit/rules), [`skills/`](https://github.com/othonhugo/slipbox-mcp/tree/main/src/slipbox/_assets/vault_kit/skills) (`slipbox-notes`, `slipbox-mcp`, `slipbox-canvas`), and [`workflows/`](https://github.com/othonhugo/slipbox-mcp/tree/main/src/slipbox/_assets/vault_kit/workflows).
 - **Engineering Standards (`.agents/`)**: [`.agents/skills/slipbox-dev/SKILL.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/.agents/skills/slipbox-dev/SKILL.md) and [`.agents/rules/`](https://github.com/othonhugo/slipbox-mcp/tree/main/.agents/rules).
 
 ## Development & Verification

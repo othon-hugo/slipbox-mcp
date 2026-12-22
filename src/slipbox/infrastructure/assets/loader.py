@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Final
 
 PACKAGED_ASSETS_SUBPATH: Final[tuple[str, ...]] = ("_assets", "vault_kit")
-DEV_REPO_KIT_DIRNAME: Final[str] = "vault-kit"
 AGENTS_TEMPLATE_FILENAME: Final[str] = "AGENTS.template.md"
 FRONTMATTER_DELIMITER: Final[str] = "---"
 
@@ -55,7 +54,7 @@ class KitAsset:
 
 
 class VaultKitAssetLoader:
-    """Loads distributable vault-kit assets from package resources or dev repo root."""
+    """Loads distributable vault-kit assets from package resources."""
 
     def __init__(self, root_override: Path | None = None) -> None:
         self._root_override = root_override
@@ -95,13 +94,9 @@ class VaultKitAssetLoader:
         if packaged is not None:
             return packaged
 
-        dev_root = _locate_dev_repo_root()
-        if dev_root is not None:
-            return dev_root
-
         raise KitAssetLoadError(
-            message="Unable to locate packaged vault-kit assets in installation or repository root.",
-            actionable_hint="Reinstall slipbox-mcp-server from a wheel or sdist that includes vault-kit.",
+            message="Unable to locate packaged vault-kit assets in 'slipbox/_assets/vault_kit'.",
+            actionable_hint="Reinstall slipbox-mcp-server from a wheel or sdist that includes 'slipbox/_assets/vault_kit'.",
         )
 
     def _validate_override_root(self, path: Path) -> Path:
@@ -142,17 +137,6 @@ def _locate_packaged_root() -> Traversable | None:
             return candidate
     except (FileNotFoundError, ModuleNotFoundError):
         return None
-
-    return None
-
-
-def _locate_dev_repo_root() -> Path | None:
-    # Loader lives at src/slipbox/infrastructure/assets/loader.py -> repo root is 5 parents up.
-    repo_root = Path(__file__).resolve().parents[4]
-    candidate = repo_root / DEV_REPO_KIT_DIRNAME
-
-    if candidate.is_dir():
-        return candidate
 
     return None
 
