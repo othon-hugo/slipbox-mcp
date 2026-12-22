@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from mcp.types import GetPromptResult
 
 from slipbox.infrastructure.config import SlipboxConfig
 from slipbox.interfaces.mcp.server import create_mcp_server
@@ -30,6 +31,7 @@ async def test_mcp_server_exposes_instructions_and_four_workflow_prompts(tmp_pat
         "slipbox_note_proposal",
         "slipbox_note_review",
     }
+    assert isinstance(authoring_result, GetPromptResult)
     assert len(authoring_result.messages) == 1
     first_content = authoring_result.messages[0].content
     assert hasattr(first_content, "text")

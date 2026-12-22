@@ -4,11 +4,33 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
+from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult
 
 from slipbox.infrastructure.config import SlipboxConfig
 from slipbox.interfaces.mcp.server import create_mcp_server
+
+
+async def _call_tool(
+    server: MCPServer,
+    name: str,
+    arguments: dict[str, Any],
+) -> CallToolResult:
+    result = await server.call_tool(name, arguments)
+    assert isinstance(result, CallToolResult)
+
+    return result
+
+
+async def _read_resource_text(server: MCPServer, uri: str) -> str:
+    content = await server.read_resource(uri)
+    assert isinstance(content, list)
+    assert len(content) >= 1
+
+    return str(content[0].content)
 
 
 @pytest.mark.asyncio
@@ -43,7 +65,7 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert "inspect_vault_health" in tool_names
 
     # 3. Create a note via create_note
-    create_call = await server.call_tool(
+    create_call = await _call_tool(server, 
         "create_note",
         {
             "title": "Soberania",
@@ -63,26 +85,26 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert create_res["data"]["folder"] == "inbox"
 
     # 4. Read note via read_note
-    read_call = await server.call_tool("read_note", {"identifier": note_id})
+    read_call = await _call_tool(server, "read_note", {"identifier": note_id})
     assert not read_call.is_error
     assert read_call.structured_content["success"] is True
     assert read_call.structured_content["data"]["title"] == "Soberania"
 
     # 5. Granular update: update_title
-    up_title = await server.call_tool("update_title", {"identifier": note_id, "new_title": "Soberania Estatal"})
+    up_title = await _call_tool(server, "update_title", {"identifier": note_id, "new_title": "Soberania Estatal"})
     assert not up_title.is_error
     assert up_title.structured_content["data"]["title"] == "Soberania Estatal"
 
     # 6. Granular update: update_abstract (compact mutation summary)
     new_abs = "Resumo reformulado sobre a soberania estatal e o poder constituinte originario no direito moderno publico."
-    up_abs = await server.call_tool("update_abstract", {"identifier": note_id, "new_abstract": new_abs})
+    up_abs = await _call_tool(server, "update_abstract", {"identifier": note_id, "new_abstract": new_abs})
     assert not up_abs.is_error
     assert up_abs.structured_content["success"] is True
     assert "body" not in up_abs.structured_content["data"]
     assert up_abs.structured_content["data"]["changed"]["abstract"] == new_abs
 
     # 7. Add links and glossary terms (compact mutation summary)
-    add_link = await server.call_tool(
+    add_link = await _call_tool(server, 
         "add_note_link",
         {
             "identifier": note_id,
@@ -94,7 +116,7 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert add_link.structured_content["data"]["links_count"] == 1
     assert "body" not in add_link.structured_content["data"]
 
-    add_term = await server.call_tool(
+    add_term = await _call_tool(server, 
         "add_glossary_term",
         {
             "identifier": note_id,
@@ -106,7 +128,7 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert add_term.structured_content["data"]["glossary_count"] == 1
 
     # 8. Structural inspection via inspect_note
-    inspect_call = await server.call_tool(
+    inspect_call = await _call_tool(server, 
         "inspect_note",
         {"identifier": note_id, "fields": ["headings", "links", "glossary"]},
     )
@@ -115,22 +137,22 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert len(inspect_call.structured_content["data"]["glossary"]) == 1
 
     # 9. Audit note
-    audit_call = await server.call_tool("audit_note", {"identifier": note_id})
+    audit_call = await _call_tool(server, "audit_note", {"identifier": note_id})
     assert not audit_call.is_error
     assert "violations" in audit_call.structured_content["data"]
 
     # 10. Trace connections
-    trace_call = await server.call_tool("trace_connections", {"identifier": note_id})
+    trace_call = await _call_tool(server, "trace_connections", {"identifier": note_id})
     assert not trace_call.is_error
     assert trace_call.structured_content["data"]["outgoing_count"] == 1
 
     # 11. Normalize note
-    norm_call = await server.call_tool("normalize_note", {"identifier": note_id})
+    norm_call = await _call_tool(server, "normalize_note", {"identifier": note_id})
     assert not norm_call.is_error
     assert norm_call.structured_content["success"] is True
 
     # 12. Create Canvas
-    canvas_call = await server.call_tool(
+    canvas_call = await _call_tool(server, 
         "create_canvas",
         {
             "title": "Mapa de Teoria",
@@ -148,37 +170,37 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert canvas_call.structured_content["data"]["slug"] == "mapa-teoria"
 
     # 13. Search notes in read model
-    search_call = await server.call_tool("search_notes", {"query": "Soberania", "folder": "all"})
+    search_call = await _call_tool(server, "search_notes", {"query": "Soberania", "folder": "all"})
     assert not search_call.is_error
     assert len(search_call.structured_content["data"]) >= 1
 
     # 14. Inspect vault health
-    health_call = await server.call_tool("inspect_vault_health", {})
+    health_call = await _call_tool(server, "inspect_vault_health", {})
     assert not health_call.is_error
     assert health_call.structured_content["data"]["total_notes"] >= 1
 
     # 15. Lifecycle: archive note and unarchive (strictly to inbox/)
-    arch_call = await server.call_tool("archive_note", {"identifier": note_id})
+    arch_call = await _call_tool(server, "archive_note", {"identifier": note_id})
     assert not arch_call.is_error
     assert arch_call.structured_content["data"]["folder"] == "archive"
 
-    unarch_call = await server.call_tool("unarchive_note", {"identifier": note_id})
+    unarch_call = await _call_tool(server, "unarchive_note", {"identifier": note_id})
     assert not unarch_call.is_error
     assert unarch_call.structured_content["data"]["folder"] == "inbox"
 
     # 16. Rename note slug
-    ren_call = await server.call_tool("rename_note_slug", {"identifier": note_id, "new_slug": "soberania-nacional"})
+    ren_call = await _call_tool(server, "rename_note_slug", {"identifier": note_id, "new_slug": "soberania-nacional"})
     assert not ren_call.is_error
     assert ren_call.structured_content["data"]["slug"] == "soberania-nacional"
 
     # 17. Read resources
-    note_content = await server.read_resource(f"slipbox://notes/{note_id}")
-    parsed_note_resource = json.loads(note_content[0].content)
+    note_content = await _read_resource_text(server=server, uri=f"slipbox://notes/{note_id}")
+    parsed_note_resource = json.loads(note_content)
     assert parsed_note_resource["id"] == note_id
     assert parsed_note_resource["slug"] == "soberania-nacional"
 
-    health_content = await server.read_resource("slipbox://vault/health")
-    parsed_health = json.loads(health_content[0].content)
+    health_content = await _read_resource_text(server=server, uri="slipbox://vault/health")
+    parsed_health = json.loads(health_content)
     assert "total_notes" in parsed_health
 
 
@@ -193,7 +215,7 @@ async def test_mcp_backmatter_only_links_invariant_e2e(tmp_path: Path) -> None:
     glossary = {f"Termo {i}": f"Definicao objetiva do termo {i} — analogia mnemonica." for i in range(5)}
 
     # Act 1: create_note with inline links -> succeeds with advisory warnings
-    create_call = await server.call_tool(
+    create_call = await _call_tool(server, 
         "create_note",
         {
             "title": "Arquitetura Modular",
@@ -212,27 +234,27 @@ async def test_mcp_backmatter_only_links_invariant_e2e(tmp_path: Path) -> None:
     note_id = create_res["data"]["id"]
 
     # Act 2: audit_note and audit_backmatter report violations; promote_note blocks
-    audit_call = await server.call_tool("audit_note", {"identifier": note_id})
+    audit_call = await _call_tool(server, "audit_note", {"identifier": note_id})
     assert audit_call.structured_content["data"]["is_satisfied"] is False
     assert any(v["rule"] == "NoInlineLinksInBodyRule" for v in audit_call.structured_content["data"]["violations"])
 
-    back_call = await server.call_tool("audit_backmatter", {"identifier": note_id})
+    back_call = await _call_tool(server, "audit_backmatter", {"identifier": note_id})
     assert back_call.structured_content["data"]["inline_links_in_body_count"] == 2
 
-    promote_blocked = await server.call_tool("promote_note", {"identifier": note_id})
+    promote_blocked = await _call_tool(server, "promote_note", {"identifier": note_id})
     assert promote_blocked.structured_content["success"] is False
     assert any(e["rule"] == "NoInlineLinksInBodyRule" for e in promote_blocked.structured_content["validation_errors"])
 
     # Act 3: clean prose (keeping code examples with wikilinks) -> audit passes and promote succeeds
     clean_prose = ("Prosa tecnica detalhada sobre arquitetura de software e sistemas distribuidos. " * 15) + "Sintaxe literal em codigo inline `[[Conceito]]`.\n\n" + "```markdown\n[[20261221153631.inteligencia-computacional]]\n```"
-    update_call = await server.call_tool("update_body", {"identifier": note_id, "new_body": clean_prose})
+    update_call = await _call_tool(server, "update_body", {"identifier": note_id, "new_body": clean_prose})
     assert update_call.structured_content["success"] is True
     assert "warnings" not in update_call.structured_content
 
-    audit_clean = await server.call_tool("audit_note", {"identifier": note_id})
+    audit_clean = await _call_tool(server, "audit_note", {"identifier": note_id})
     assert audit_clean.structured_content["data"]["is_satisfied"] is True
 
-    promote_ok = await server.call_tool("promote_note", {"identifier": note_id})
+    promote_ok = await _call_tool(server, "promote_note", {"identifier": note_id})
     assert promote_ok.structured_content["success"] is True
     assert promote_ok.structured_content["data"]["folder"] == "notes"
 
@@ -245,7 +267,7 @@ async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> No
     long_prose = "## Definicao\n\n" + ("Conteudo tecnico aprofundado sobre sistemas de regras e inferencia logica. " * 16) + "\n\n## Mecanismo\n\nExplicacao inicial do mecanismo."
 
     create_res = (
-        await server.call_tool(
+        await _call_tool(server, 
             "create_note",
             {
                 "title": "Encadeamento",
@@ -262,7 +284,7 @@ async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> No
 
     # Act 1: Batch add links & glossary terms
     links_res = (
-        await server.call_tool(
+        await _call_tool(server, 
             "add_note_links",
             {
                 "identifier": note_id,
@@ -273,7 +295,7 @@ async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> No
     assert links_res["data"]["links_count"] == 5
 
     terms_res = (
-        await server.call_tool(
+        await _call_tool(server, 
             "add_glossary_terms",
             {
                 "identifier": note_id,
@@ -285,26 +307,26 @@ async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> No
 
     # Act 2: replace_section and inspect_note(section_heading)
     rep_res = (
-        await server.call_tool(
+        await _call_tool(server, 
             "replace_section",
             {"identifier": note_id, "heading": "Mecanismo", "new_content": "Explicacao revisada do mecanismo interno."},
         )
     ).structured_content
     assert rep_res["success"] is True
 
-    sec_res = (await server.call_tool("inspect_note", {"identifier": note_id, "section_heading": "Mecanismo"})).structured_content
+    sec_res = (await _call_tool(server, "inspect_note", {"identifier": note_id, "section_heading": "Mecanismo"})).structured_content
     assert "Explicacao revisada do mecanismo interno." in sec_res["data"]["section"]
 
     # Act 3: search_notes compact by default
-    search_res = (await server.call_tool("search_notes", {"query": "Encadeamento"})).structured_content
+    search_res = (await _call_tool(server, "search_notes", {"query": "Encadeamento"})).structured_content
     assert "abstract" not in search_res["data"][0]
 
     # Act 4: audit_notes & promote_notes batch
-    batch_audit = (await server.call_tool("audit_notes", {"folder": "inbox", "min_chars": 8000})).structured_content
+    batch_audit = (await _call_tool(server, "audit_notes", {"folder": "inbox", "min_chars": 8000})).structured_content
     assert batch_audit["data"]["total"] == 1
     assert batch_audit["data"]["passed_count"] == 1
     assert batch_audit["data"]["notes"][0]["below_depth_floor"] is True
 
-    batch_promote = (await server.call_tool("promote_notes", {"from_inbox": True})).structured_content
+    batch_promote = (await _call_tool(server, "promote_notes", {"from_inbox": True})).structured_content
     assert batch_promote["data"]["promoted_count"] == 1
     assert batch_promote["data"]["blocked_count"] == 0
