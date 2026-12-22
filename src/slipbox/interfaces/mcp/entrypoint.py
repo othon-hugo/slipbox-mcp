@@ -116,7 +116,7 @@ def create_parser() -> SlipboxArgumentParser:
         type=Path,
         required=True,
         dest="path",
-        metavar="VAULT_PATH",
+        metavar="SLIPBOX_PATH",
         help="Path to the root directory of the slipbox vault.",
     )
     vault_group.add_argument(

@@ -17,7 +17,7 @@ Letting a general-purpose AI loose on a Markdown vault with raw file tools is a 
 
 - **Hard gates, not polite suggestions**: Drafts land safely in `inbox/` with advisory warnings; nothing enters `notes/` until `PermanentNotePolicy` signs off (monotonic 14-digit IDs, 100-300 char abstracts, >= 1,000-char prose floor with an 8,000-char depth advisory, backmatter-only links, column-0 delimiters, double-quoted Mermaid labels, bounded callouts, and zero emojis).
 - **Token-conscious by design**: Mutation tools return compact summaries instead of echoing 10,000 characters of prose back into context. `search_notes` is compact by default, `inspect_note` + `replace_section` work on individual headings, and batch tools (`add_note_links`, `add_glossary_terms`, `audit_notes`, `promote_notes`) turn 20 round-trips into one.
-- **Crash-safe and lock-in free**: Plain Markdown files on disk remain the sole source of truth, written via two-phase atomic writes (`fsync` + `os.replace`) with compensating rollbacks. The SQLite index is purely an ephemeral read model — delete `.slipbox/vault.db` anytime and rebuild it in a second.
+- **Crash-safe and lock-in free**: Plain Markdown files on disk remain the sole source of truth, written via two-phase atomic writes (`fsync` + `os.replace`) with compensating rollbacks. The SQLite index is purely an ephemeral read model — delete `.slipbox.db` anytime and rebuild it in a second.
 
 ## Architectural Principles
 
@@ -75,18 +75,8 @@ vault/
 │   └── 20260530121554.estado.md
 ├── maps/                    # Obsidian JSON Canvas 1.0 visual relationship maps
 │   └── teoria-politica.canvas
-├── rules/                   # Zettelkasten rules (or inside .agents/rules/)
-│   ├── slipbox-atomicity.md
-│   ├── slipbox-formatting.md
-│   ├── slipbox-linking.md
-│   └── slipbox-terminology.md
-├── skills/                  # Operational skills (or inside .agents/skills/)
-│   ├── slipbox-notes/
-│   ├── slipbox-mcp/
-│   ├── slipbox-canvas/
-│   └── slipbox-dev/
-└── .slipbox/                # System metadata and cache (gitignored)
-    └── vault.db             # Relational SQLite read model (WAL mode)
+├── .agents/                 # Provisioned vault-kit rules, skills, workflows, agents, and manifest
+└── .slipbox.db              # Ephemeral relational SQLite read model (WAL mode, gitignored)
 ```
 
 ## Strict Business Invariants
@@ -187,17 +177,53 @@ vault/
 | `slipbox://vault/health`       | Live vault statistics: total notes, breakdown by folder, total links, orphan count. |
 | `slipbox://vault/taxonomy`     | Frequency-ordered list of all tags currently in use.                                |
 
+## MCP Prompts
+
+The server also exposes the four packaged `vault-kit/workflows/` guides natively as MCP Prompts alongside concise server `instructions`:
+
+| Prompt Name              | Description                                                                        |
+| :----------------------- | :--------------------------------------------------------------------------------- |
+| `slipbox_note_authoring` | Atomicity triage, epistemic de-biasing, 4-tier reconnaissance, and note authoring. |
+| `slipbox_note_deepening` | Diagnosing and deepening shallow or teleological notes to reference depth.         |
+| `slipbox_note_proposal`  | Domain coverage audit, concept graph mapping, and atomic note roadmap proposals.   |
+| `slipbox_note_review`    | Batch policy auditing, broken reference detection, and safe batch promotion.       |
+
 ## CLI Usage
 
 ### Installation
 
 ```bash
-# Install from PyPI
+# Install from PyPI (or with uv tool for an isolated persistent environment)
 pip install slipbox-mcp-server
+# or: uv tool install slipbox-mcp-server
 
 # Or run directly with uvx
 uvx --from slipbox-mcp-server slipbox-mcp --path /path/to/vault
 ```
+
+### Post-Install Setup (Vault Kit & MCP Client Configuration)
+
+`vault-kit/` is bundled inside the distributed package (`wheel` and `sdist`) and can be provisioned independently for each vault (local scope) and each supported AI client/IDE (global scope: `antigravity`, `claude-desktop`, `claude-code`, `cursor`, `vscode`):
+
+```bash
+# 1. Materialize AGENTS.md and .agents/ inside a vault (idempotent, preserves manual edits)
+slipbox-cli kit install -p /path/to/vault
+
+# Check installed asset status or preview updates without writing
+slipbox-cli kit status -p /path/to/vault
+slipbox-cli kit install -p /path/to/vault --dry-run
+
+# 2. Optionally install global skills into a supported client (rules are opt-in via --include-rules)
+slipbox-cli kit install --scope global --client antigravity
+
+# 3. Configure the MCP server in your client with a shell-independent launcher (non-destructive merge + timestamped backup)
+slipbox-cli mcp clients
+slipbox-cli mcp snippet --client vscode -p /path/to/vault
+slipbox-cli mcp configure --client antigravity -p /path/to/vault
+slipbox-cli mcp configure --client claude-code -p /path/to/second-vault --server-name slipbox-work
+```
+
+Set `SLIPBOX_PATH` in your environment to avoid repeating `-p /path/to/vault` on vault commands.
 
 ### Running the Server
 
@@ -226,7 +252,7 @@ Copy into any Slipbox vault (or bundle as an agent plugin):
 - [`vault-kit/AGENTS.template.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/vault-kit/AGENTS.template.md): Ready-to-use vault agent protocol with tool precedence, token-efficiency discipline, and full `PermanentNotePolicy` table.
 - [`vault-kit/agents/slipbox-architect.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/vault-kit/agents/slipbox-architect.md): Specialist persona for Zettelkasten authoring, deepening, and graph review.
 - [`vault-kit/rules/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/rules): `slipbox-atomicity.md`, `slipbox-formatting.md`, `slipbox-linking.md`, `slipbox-terminology.md`.
-- [`vault-kit/skills/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/skills): `slipbox-notes`, `slipbox-mcp`, `slipbox-canvas`, `avoid-ai-writing`.
+- [`vault-kit/skills/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/skills): `slipbox-notes`, `slipbox-mcp`, `slipbox-canvas`.
 - [`vault-kit/workflows/`](https://github.com/othonhugo/slipbox-mcp/tree/main/vault-kit/workflows): `slipbox-note-authoring.md`, `slipbox-note-deepening.md`, `slipbox-note-proposal.md`, `slipbox-note-review.md`.
 
 ### Repository Engineering Standards (`.agents/`)

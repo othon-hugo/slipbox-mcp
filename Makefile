@@ -24,13 +24,13 @@ typecheck:
 
 check: lint typecheck test
 
-VAULT_PATH ?= $(or $(path),$(VAULT),.)
+SLIPBOX_PATH ?= $(or $(path),$(VAULT),.)
 
 run:
-	uv run slipbox-mcp --path $(VAULT_PATH)
+	uv run slipbox-mcp --path $(SLIPBOX_PATH)
 
 sync:
-	uv run slipbox-mcp --path $(VAULT_PATH) --sync-db
+	uv run slipbox-mcp --path $(SLIPBOX_PATH) --sync-db
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +

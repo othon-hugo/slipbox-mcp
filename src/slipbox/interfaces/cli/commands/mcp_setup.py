@@ -159,7 +159,7 @@ def mcp_configure(
 
 
 def _resolve_vault_root(ctx: typer.Context, path: Path | None) -> Path:
-    effective_path = path or ctx.obj.get("vault_path")
+    effective_path = path or ctx.obj.get("slipbox_path")
     if effective_path is not None:
         return Path(effective_path).resolve()
 

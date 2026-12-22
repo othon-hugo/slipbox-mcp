@@ -32,7 +32,7 @@ Use this skill when:
 Do **NOT** use this skill for:
 
 - Generic project file editing outside the Slipbox vault folders (`inbox/`, `notes/`, `archive/`, `maps/`).
-- Directly editing SQLite read model files (`.slipbox/vault.db`) with raw SQL or file tools. Always use MCP tools or CLI `--sync-db`.
+- Directly editing SQLite read model files (`.slipbox.db`) with raw SQL or file tools. Always use MCP tools or CLI `--sync-db`.
 
 ## MCP Tools Quick Reference
 

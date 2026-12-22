@@ -24,14 +24,14 @@ def root_callback(
         "-p",
         "--path",
         envvar=[CANONICAL_VAULT_ENV_VAR],
-        metavar="VAULT_PATH",
+        metavar="SLIPBOX_PATH",
         help="Path to the vault root directory (default: SLIPBOX_PATH env var or cwd).",
     ),
     as_json: bool = typer.Option(True, "--json/--no-json", help="Emit output as JSON (default) or plain text."),
 ) -> None:
     """Slipbox administrative CLI. Set SLIPBOX_PATH or pass -p for vault commands."""
     ctx.ensure_object(dict)
-    ctx.obj["vault_path"] = path
+    ctx.obj["slipbox_path"] = path
     ctx.obj["as_json"] = as_json
 
 

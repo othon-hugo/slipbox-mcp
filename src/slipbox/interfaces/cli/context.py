@@ -46,8 +46,8 @@ def get_cli_context(ctx: typer.Context) -> CliContext:
     if isinstance(existing, CliContext):
         return existing
 
-    vault_path = cast(Path | None, ctx.obj.get("vault_path"))
-    built = build_context(path=vault_path)
+    slipbox_path = cast(Path | None, ctx.obj.get("slipbox_path"))
+    built = build_context(path=slipbox_path)
     ctx.obj["context"] = built
 
     return built
