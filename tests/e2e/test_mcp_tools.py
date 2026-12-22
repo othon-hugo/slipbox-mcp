@@ -65,7 +65,8 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert "inspect_vault_health" in tool_names
 
     # 3. Create a note via create_note
-    create_call = await _call_tool(server, 
+    create_call = await _call_tool(
+        server,
         "create_note",
         {
             "title": "Soberania",
@@ -104,7 +105,8 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert up_abs.structured_content["data"]["changed"]["abstract"] == new_abs
 
     # 7. Add links and glossary terms (compact mutation summary)
-    add_link = await _call_tool(server, 
+    add_link = await _call_tool(
+        server,
         "add_note_link",
         {
             "identifier": note_id,
@@ -116,7 +118,8 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert add_link.structured_content["data"]["links_count"] == 1
     assert "body" not in add_link.structured_content["data"]
 
-    add_term = await _call_tool(server, 
+    add_term = await _call_tool(
+        server,
         "add_glossary_term",
         {
             "identifier": note_id,
@@ -128,7 +131,8 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert add_term.structured_content["data"]["glossary_count"] == 1
 
     # 8. Structural inspection via inspect_note
-    inspect_call = await _call_tool(server, 
+    inspect_call = await _call_tool(
+        server,
         "inspect_note",
         {"identifier": note_id, "fields": ["headings", "links", "glossary"]},
     )
@@ -152,7 +156,8 @@ async def test_mcp_server_full_workflow(tmp_path: Path) -> None:
     assert norm_call.structured_content["success"] is True
 
     # 12. Create Canvas
-    canvas_call = await _call_tool(server, 
+    canvas_call = await _call_tool(
+        server,
         "create_canvas",
         {
             "title": "Mapa de Teoria",
@@ -215,7 +220,8 @@ async def test_mcp_backmatter_only_links_invariant_e2e(tmp_path: Path) -> None:
     glossary = {f"Termo {i}": f"Definicao objetiva do termo {i} — analogia mnemonica." for i in range(5)}
 
     # Act 1: create_note with inline links -> succeeds with advisory warnings
-    create_call = await _call_tool(server, 
+    create_call = await _call_tool(
+        server,
         "create_note",
         {
             "title": "Arquitetura Modular",
@@ -267,7 +273,8 @@ async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> No
     long_prose = "## Definicao\n\n" + ("Conteudo tecnico aprofundado sobre sistemas de regras e inferencia logica. " * 16) + "\n\n## Mecanismo\n\nExplicacao inicial do mecanismo."
 
     create_res = (
-        await _call_tool(server, 
+        await _call_tool(
+            server,
             "create_note",
             {
                 "title": "Encadeamento",
@@ -284,7 +291,8 @@ async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> No
 
     # Act 1: Batch add links & glossary terms
     links_res = (
-        await _call_tool(server, 
+        await _call_tool(
+            server,
             "add_note_links",
             {
                 "identifier": note_id,
@@ -295,7 +303,8 @@ async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> No
     assert links_res["data"]["links_count"] == 5
 
     terms_res = (
-        await _call_tool(server, 
+        await _call_tool(
+            server,
             "add_glossary_terms",
             {
                 "identifier": note_id,
@@ -307,7 +316,8 @@ async def test_mcp_batch_tools_and_token_optimizations_e2e(tmp_path: Path) -> No
 
     # Act 2: replace_section and inspect_note(section_heading)
     rep_res = (
-        await _call_tool(server, 
+        await _call_tool(
+            server,
             "replace_section",
             {"identifier": note_id, "heading": "Mecanismo", "new_content": "Explicacao revisada do mecanismo interno."},
         )

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "slipbox-mcp-server"
-version = "0.5.0"
+version = "0.6.0"
 description = "Model Context Protocol (MCP) server and administrative CLI for granular searching, structured editing, and integrity-preserving note management in Zettelkasten knowledge bases."
 readme = "README.md"
 license = { file = "LICENSE" }
