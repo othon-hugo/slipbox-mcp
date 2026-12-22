@@ -39,7 +39,6 @@ class CliSchema(argparse.Namespace):
         self,
         *,
         path: Path | None = None,
-        slipbox_path: Path | None = None,
         transport: str = "stdio",
         host: str = "127.0.0.1",
         port: int = 8000,
@@ -48,9 +47,8 @@ class CliSchema(argparse.Namespace):
         log_level: str = "INFO",
         **kwargs: object,
     ) -> None:
-        resolved_path = path or slipbox_path
         super().__init__(
-            path=resolved_path,
+            path=path,
             transport=transport,
             host=host,
             port=port,
@@ -59,11 +57,6 @@ class CliSchema(argparse.Namespace):
             log_level=log_level,
             **kwargs,
         )
-
-    @property
-    def slipbox_path(self) -> Path | None:
-        """Backward-compatible alias for path."""
-        return self.path
 
     def to_config(self) -> SlipboxConfig:
         """Constructs a SlipboxConfig instance from the vault path or environment."""
@@ -82,9 +75,6 @@ class SlipboxArgumentParser(argparse.ArgumentParser):
     ) -> CliSchema:
         target = namespace if namespace is not None else CliSchema()
         return super().parse_args(args=args, namespace=target)  # type: ignore[return-value]
-
-
-CliParserSchema = SlipboxArgumentParser
 
 
 def create_parser() -> SlipboxArgumentParser:
@@ -110,9 +100,7 @@ def create_parser() -> SlipboxArgumentParser:
     vault_group = parser.add_argument_group("Vault & Storage Options")
     vault_group.add_argument(
         "-p",
-        "-s",
         "--path",
-        "--slipbox-path",
         type=Path,
         required=True,
         dest="path",

@@ -92,6 +92,23 @@ def test_resolve_mcp_config_path_global_windows_uses_appdata(tmp_path: Path) -> 
     assert vscode_path == appdata / "Code" / "User" / "mcp.json"
 
 
+def test_resolve_mcp_config_path_windows_without_appdata_raises(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.delenv("APPDATA", raising=False)
+
+    # Act & Assert
+    with pytest.raises(ValueError, match="APPDATA"):
+        resolve_mcp_config_path(
+            client_id=ClientId.CLAUDE_DESKTOP,
+            scope=McpScope.GLOBAL,
+            platform_name="win32",
+            home_dir=tmp_path / "home",
+        )
+
+
 def test_resolve_mcp_config_path_project_scope_rejects_unsupported_clients(tmp_path: Path) -> None:
     # Arrange & Act & Assert
     with pytest.raises(ValueError, match="does not support project-scoped MCP config"):

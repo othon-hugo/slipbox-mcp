@@ -129,13 +129,12 @@ def resolve_mcp_config_path(
 
     effective_platform = platform_name or sys.platform
     effective_home = home_dir or Path.home()
-    effective_appdata = _resolve_appdata_dir(appdata_dir=appdata_dir, home_dir=effective_home)
 
     return _resolve_global_mcp_path(
         client_id=client_id,
         platform_name=effective_platform,
         home_dir=effective_home,
-        appdata_dir=effective_appdata,
+        appdata_dir=appdata_dir,
     )
 
 
@@ -178,7 +177,7 @@ def _resolve_global_mcp_path(
     client_id: ClientId,
     platform_name: str,
     home_dir: Path,
-    appdata_dir: Path,
+    appdata_dir: Path | None,
 ) -> Path:
     if client_id == ClientId.ANTIGRAVITY:
         return home_dir / ".gemini" / "config" / "mcp_config.json"
@@ -209,18 +208,18 @@ def _resolve_platform_app_config(
     app_subpath: tuple[str, ...],
     platform_name: str,
     home_dir: Path,
-    appdata_dir: Path,
+    appdata_dir: Path | None,
 ) -> Path:
     if platform_name == PLATFORM_DARWIN:
         return home_dir / "Library" / "Application Support" / Path(*app_subpath)
 
     if platform_name == PLATFORM_WIN32:
-        return appdata_dir / Path(*app_subpath)
+        return _require_appdata_dir(appdata_dir=appdata_dir) / Path(*app_subpath)
 
     return home_dir / ".config" / Path(*app_subpath)
 
 
-def _resolve_appdata_dir(appdata_dir: Path | None, home_dir: Path) -> Path:
+def _require_appdata_dir(appdata_dir: Path | None) -> Path:
     if appdata_dir is not None:
         return appdata_dir
 
@@ -228,4 +227,4 @@ def _resolve_appdata_dir(appdata_dir: Path | None, home_dir: Path) -> Path:
     if env_appdata:
         return Path(env_appdata)
 
-    return home_dir / "AppData" / "Roaming"
+    raise ValueError("Environment variable 'APPDATA' is required to resolve Windows MCP config paths.")

@@ -59,6 +59,24 @@ def test_resolve_server_command_auto_switches_to_uvx_when_ephemeral_cache_detect
     assert len(resolved.warnings) == 1
 
 
+def test_resolve_server_command_binary_fails_when_missing_beside_python(tmp_path: Path) -> None:
+    # Arrange
+    venv_python = tmp_path / ".venv" / "bin" / "python"
+    venv_python.parent.mkdir(parents=True)
+    venv_python.write_text("", encoding="utf-8")
+
+    # Act & Assert
+    with pytest.raises(McpConfigurationError) as exc_info:
+        resolve_server_command(
+            vault_root=tmp_path / "vault",
+            launcher=LauncherMode.BINARY,
+            executable=str(venv_python),
+            which_lookup=lambda _: "/usr/local/bin/slipbox-mcp",
+        )
+
+    assert exc_info.value.operation == "resolve_binary_launcher"
+
+
 def test_mcp_configure_request_rejects_invalid_server_name(tmp_path: Path) -> None:
     # Arrange & Act & Assert
     with pytest.raises(McpConfigurationError) as exc_info:

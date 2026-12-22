@@ -23,7 +23,6 @@ def test_parser_defaults(tmp_path: Path) -> None:
     parser = create_parser()
     args = parser.parse_args(["--path", str(tmp_path)])
     assert args.path == tmp_path
-    assert args.slipbox_path == tmp_path
     assert args.transport == "stdio"
     assert args.host == "127.0.0.1"
     assert args.port == 8000
@@ -52,7 +51,6 @@ def test_parser_custom_arguments(tmp_path: Path) -> None:
         ]
     )
     assert args.path == tmp_path
-    assert args.slipbox_path == tmp_path
     assert args.transport == "sse"
     assert args.host == "0.0.0.0"
     assert args.port == 9000
@@ -113,7 +111,6 @@ def test_parser_shorthand_arguments(tmp_path: Path) -> None:
         ]
     )
     assert args.path == tmp_path
-    assert args.slipbox_path == tmp_path
     assert args.transport == "streamable-http"
     assert args.host == "0.0.0.0"
     assert args.port == 8888

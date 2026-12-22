@@ -156,7 +156,6 @@ def resolve_server_command(
         return _build_binary_command(
             abs_executable=abs_executable,
             vault_str=vault_str,
-            which_lookup=which_lookup,
         )
 
     if launcher == LauncherMode.UVX:
@@ -292,7 +291,6 @@ def _build_python_command(abs_executable: str, vault_str: str) -> ResolvedServer
 def _build_binary_command(
     abs_executable: str,
     vault_str: str,
-    which_lookup: Callable[[str], str | None],
 ) -> ResolvedServerCommand:
     bin_dir = Path(abs_executable).parent
     for candidate_name in (MCP_CONSOLE_SCRIPT_NAME, f"{MCP_CONSOLE_SCRIPT_NAME}.exe"):
@@ -304,19 +302,11 @@ def _build_binary_command(
                 launcher_used=LauncherMode.BINARY,
             )
 
-    found = which_lookup(MCP_CONSOLE_SCRIPT_NAME)
-    if found is not None:
-        return ResolvedServerCommand(
-            command=os.path.abspath(found),
-            args=("--path", vault_str),
-            launcher_used=LauncherMode.BINARY,
-        )
-
     raise McpConfigurationError(
         operation="resolve_binary_launcher",
         target_path=None,
-        message=f"Executable '{MCP_CONSOLE_SCRIPT_NAME}' was not found beside '{abs_executable}' or in PATH.",
-        actionable_hint="Use '--launcher auto' (Python module invocation) or reinstall slipbox-mcp-server.",
+        message=f"Executable '{MCP_CONSOLE_SCRIPT_NAME}' was not found beside '{abs_executable}'.",
+        actionable_hint="Use '--launcher auto' (Python module invocation) or reinstall slipbox-mcp-server in this environment.",
     )
 
 
