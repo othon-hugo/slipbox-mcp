@@ -4,9 +4,58 @@ from __future__ import annotations
 
 import os
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from types import TracebackType
-from typing import Self
+from typing import Final, Self
+
+BACKUP_TIMESTAMP_FORMAT: Final[str] = "%Y%m%dT%H%M%SZ"
+MAX_BACKUP_COLLISION_ATTEMPTS: Final[int] = 1000
+
+__all__ = [
+    "BACKUP_TIMESTAMP_FORMAT",
+    "MAX_BACKUP_COLLISION_ATTEMPTS",
+    "MultiFileAtomicContext",
+    "allocate_backup_path",
+    "atomic_write",
+    "safe_resolve_relative_path",
+]
+
+
+def allocate_backup_path(
+    target_path: Path,
+    timestamp: datetime | None = None,
+) -> Path:
+    """Allocates a collision-free UTC timestamped backup path beside target_path."""
+    utc_now = _normalize_utc_timestamp(timestamp=timestamp)
+    stamp = utc_now.strftime(BACKUP_TIMESTAMP_FORMAT)
+    base_name = f"{target_path.name}.bak.{stamp}"
+    candidate = target_path.parent / base_name
+
+    if not candidate.exists():
+        return candidate
+
+    return _resolve_colliding_backup_path(parent=target_path.parent, base_name=base_name)
+
+
+def _normalize_utc_timestamp(timestamp: datetime | None) -> datetime:
+    if timestamp is None:
+        return datetime.now(tz=timezone.utc)
+
+    if timestamp.tzinfo is None:
+        return timestamp.replace(tzinfo=timezone.utc)
+
+    return timestamp.astimezone(tz=timezone.utc)
+
+
+def _resolve_colliding_backup_path(parent: Path, base_name: str) -> Path:
+    for suffix in range(1, MAX_BACKUP_COLLISION_ATTEMPTS + 1):
+        candidate = parent / f"{base_name}.{suffix}"
+
+        if not candidate.exists():
+            return candidate
+
+    raise RuntimeError(f"Failed to allocate collision-free backup path under '{parent}' for '{base_name}' after {MAX_BACKUP_COLLISION_ATTEMPTS} attempts.")
 
 
 def safe_resolve_relative_path(vault_root: Path, relative_path: str) -> Path:

@@ -5,8 +5,16 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from slipbox.domain.enums import VaultFolder
+
+CANONICAL_VAULT_ENV_VAR: Final[str] = "SLIPBOX_PATH"
+
+__all__ = [
+    "CANONICAL_VAULT_ENV_VAR",
+    "SlipboxConfig",
+]
 
 
 @dataclass(frozen=True)
@@ -56,8 +64,8 @@ class SlipboxConfig:
 
     @classmethod
     def from_env(cls) -> SlipboxConfig:
-        """Discovers vault root from SLIPBOX_PATH env var or current working directory."""
-        env_path = os.environ.get("SLIPBOX_PATH")
+        """Discovers vault root from environment variable or cwd."""
+        env_path = os.environ.get(CANONICAL_VAULT_ENV_VAR)
         root = Path(env_path) if env_path else Path.cwd()
 
         return cls(vault_root=root)

@@ -65,9 +65,13 @@ slipbox-mcp = "slipbox.interfaces.mcp.entrypoint:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/slipbox"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"vault-kit" = "slipbox/_assets/vault_kit"
+
 [tool.hatch.build.targets.sdist]
 include = [
     "/src/slipbox",
+    "/vault-kit",
     "/LICENSE",
     "/README.md",
     "/pyproject.toml",
