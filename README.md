@@ -306,7 +306,7 @@ src/slipbox/
 ### Key Assets
 
 - **Distributable Vault Kit (`src/slipbox/_assets/vault_kit/`)**: [`AGENTS.template.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/src/slipbox/_assets/vault_kit/AGENTS.template.md), [`agents/slipbox-architect.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/src/slipbox/_assets/vault_kit/agents/slipbox-architect.md), [`rules/`](https://github.com/othonhugo/slipbox-mcp/tree/main/src/slipbox/_assets/vault_kit/rules), [`skills/`](https://github.com/othonhugo/slipbox-mcp/tree/main/src/slipbox/_assets/vault_kit/skills) (`slipbox-notes`, `slipbox-mcp`, `slipbox-canvas`), and [`workflows/`](https://github.com/othonhugo/slipbox-mcp/tree/main/src/slipbox/_assets/vault_kit/workflows).
-- **Engineering Standards (`.agents/`)**: [`.agents/skills/slipbox-dev/SKILL.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/.agents/skills/slipbox-dev/SKILL.md) and [`.agents/rules/`](https://github.com/othonhugo/slipbox-mcp/tree/main/.agents/rules).
+- **Engineering Standards**: [`CONTRIBUTING.md`](https://github.com/othonhugo/slipbox-mcp/blob/main/CONTRIBUTING.md) (self-contained guide for humans and AI agents).
 
 ## Development & Verification
 
