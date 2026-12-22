@@ -8,6 +8,7 @@ from mcp.server.mcpserver import MCPServer
 
 from slipbox.application.dtos import NoteDTO, resolve_note_identifier
 from slipbox.domain.value_objects import MonotonicIdGenerator, Slug
+from slipbox.infrastructure.assets.loader import VaultKitAssetLoader
 from slipbox.infrastructure.config import SlipboxConfig
 from slipbox.infrastructure.database.connection import DatabaseConnectionManager
 from slipbox.infrastructure.database.projector import SQLiteEventProjector
@@ -19,6 +20,10 @@ from slipbox.infrastructure.filesystem.repository import (
 )
 from slipbox.infrastructure.parser.engine import AstEngine
 from slipbox.infrastructure.parser.serializer import AstSerializer
+from slipbox.interfaces.mcp.prompts import (
+    SLIPBOX_SERVER_INSTRUCTIONS,
+    register_workflow_prompts,
+)
 from slipbox.interfaces.mcp.tools.audit import register_audit_tools
 from slipbox.interfaces.mcp.tools.blocks import register_block_tools
 from slipbox.interfaces.mcp.tools.canvas import register_canvas_tools
@@ -47,7 +52,7 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
     projector, query_service = _init_database(app_config=app_config)
     id_generator = MonotonicIdGenerator()
 
-    server = MCPServer("slipbox-mcp")
+    server = MCPServer("slipbox-mcp", instructions=SLIPBOX_SERVER_INSTRUCTIONS)
 
     _register_all_tool_suites(
         server=server,
@@ -64,6 +69,7 @@ def create_mcp_server(config: SlipboxConfig | None = None) -> MCPServer:
         canvas_repository=canvas_repository,
         query_service=query_service,
     )
+    register_workflow_prompts(server=server, asset_loader=VaultKitAssetLoader())
 
     return server
 
