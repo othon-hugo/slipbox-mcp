@@ -9,13 +9,13 @@ from unittest.mock import patch
 import pytest
 
 from slipbox import __version__
+from slipbox.application.services.sync import sync_database
 from slipbox.infrastructure.config import SlipboxConfig
 from slipbox.interfaces.mcp.entrypoint import (
     CliSchema,
     SlipboxArgumentParser,
     create_parser,
     main,
-    sync_database,
 )
 
 
