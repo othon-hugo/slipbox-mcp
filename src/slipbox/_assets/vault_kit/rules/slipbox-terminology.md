@@ -1,7 +1,3 @@
----
-trigger: always_on
----
-
 # Rule: Slipbox Terminology Precision & Analytical Neutrality
 
 ## Purpose & Scope

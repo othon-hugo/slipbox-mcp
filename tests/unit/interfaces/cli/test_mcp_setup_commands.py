@@ -112,3 +112,34 @@ def test_mcp_configure_fails_closed_on_corrupted_json(tmp_path: Path) -> None:
     assert parsed["success"] is False
     assert "not valid JSON" in parsed["error"]
     assert config_file.read_text(encoding="utf-8") == "{not-valid-json"
+
+
+def test_mcp_configure_with_custom_server_name_emits_kit_sync_hint(tmp_path: Path) -> None:
+    # Arrange
+    vault_dir = tmp_path / "law-vault"
+    config_file = tmp_path / "mcp_config.json"
+
+    # Act
+    result = runner.invoke(
+        app,
+        [
+            "mcp",
+            "configure",
+            "--client",
+            "antigravity",
+            "-p",
+            str(vault_dir),
+            "--server-name",
+            "slipbox-law",
+            "--config-path",
+            str(config_file),
+            "--launcher",
+            "python",
+        ],
+    )
+
+    # Assert
+    assert result.exit_code == 0
+    parsed = json.loads(result.output)
+    assert parsed["actionable_hint"] is not None
+    assert "--server-name slipbox-law" in parsed["actionable_hint"]

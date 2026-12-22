@@ -79,3 +79,65 @@ def test_kit_install_global_claude_desktop_reports_native_mcp_support(tmp_path: 
     assert parsed["data"]["disk_assets_supported"] is False
     assert "MCP protocol" in parsed["actionable_hint"]
     assert not (tmp_path / "inbox").exists()
+
+
+def test_kit_install_with_custom_server_name_and_domain_renders_and_preserves_status(tmp_path: Path) -> None:
+    # Arrange
+    vault_dir = tmp_path / "custom-vault"
+
+    # Act
+    installed = runner.invoke(
+        app,
+        [
+            "kit",
+            "install",
+            "-p",
+            str(vault_dir),
+            "--server-name",
+            "slipbox-law",
+            "--domain",
+            "Direito Constitucional",
+        ],
+    )
+    status = runner.invoke(app, ["kit", "status", "-p", str(vault_dir)])
+
+    # Assert
+    assert installed.exit_code == 0
+    agents_text = (vault_dir / "AGENTS.md").read_text(encoding="utf-8")
+    assert "`slipbox-law`" in agents_text
+    assert "Direito Constitucional" in agents_text
+
+    assert status.exit_code == 0
+    status_data = json.loads(status.output)["data"]
+    assert len(status_data["up_to_date"]) == 13
+    assert status_data["outdated"] == []
+    assert status_data["render_context"] == {
+        "server_name": "slipbox-law",
+        "vault_domain": "Direito Constitucional",
+    }
+
+
+def test_kit_install_rejects_server_name_for_global_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    monkeypatch.chdir(tmp_path)
+
+    # Act
+    result = runner.invoke(
+        app,
+        [
+            "kit",
+            "install",
+            "--scope",
+            "global",
+            "--client",
+            "cursor",
+            "--server-name",
+            "slipbox-work",
+        ],
+    )
+
+    # Assert
+    assert result.exit_code == 1
+    parsed = json.loads(result.output)
+    assert parsed["success"] is False
+    assert "vault" in parsed["error"].lower()

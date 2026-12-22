@@ -71,7 +71,7 @@ Never create a note in isolation. Before authoring, run the 4-tier reconnaissanc
 
 ```mermaid
 flowchart TD
-    T1["Tier 1: Exact Slug & ID Lookup (find_by_name, ls)"] --> T2["Tier 2: Title & Alias Matching (search_notes)"]
+    T1["Tier 1: Exact Slug & ID Lookup (search_notes)"] --> T2["Tier 2: Title & Alias Matching (search_notes)"]
     T2 --> T3["Tier 3: Full-Text Keyword Search (search_notes, ripgrep)"]
     T3 --> T4["Tier 4: Graph Topology Inspection (backlinks, neighbors)"]
 ```

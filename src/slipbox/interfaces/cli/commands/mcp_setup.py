@@ -152,10 +152,18 @@ def mcp_configure(
         "is_changed": write_result.is_changed,
         "backup_path": write_result.backup_path,
     }
+    kit_hint = _build_kit_sync_hint(vault_root=request.vault_root, server_name=write_result.server_name)
     print_result(
-        result=ToolResult(success=True, data=write_data, warnings=list(write_result.warnings)),
+        result=ToolResult(success=True, data=write_data, warnings=list(write_result.warnings), actionable_hint=kit_hint),
         as_json=as_json,
     )
+
+
+def _build_kit_sync_hint(vault_root: Path, server_name: str) -> str | None:
+    if server_name == DEFAULT_SERVER_NAME:
+        return None
+
+    return f"To bind this vault's AGENTS.md to server '{server_name}', run: slipbox-cli kit install -p \"{vault_root}\" --server-name {server_name}"
 
 
 def _resolve_vault_root(ctx: typer.Context, path: Path | None) -> Path:

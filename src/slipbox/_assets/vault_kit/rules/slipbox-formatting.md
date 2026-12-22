@@ -2,7 +2,7 @@
 
 ## Purpose & Scope
 
-This rule enforces strict textual, syntactic, and structural standards for all Markdown notes inside the Slipbox vault (`inbox/`, `notes/`, and `templates/`). Strict formatting is mandatory to guarantee compatibility with vault tools, database indices, and regex parsers.
+This rule enforces strict textual, syntactic, and structural standards for all Markdown notes inside the Slipbox vault (`inbox/`, `notes/`, `archive/`, and `maps/`). Strict formatting is mandatory to guarantee compatibility with vault tools, database indices, and AST parsers.
 
 ## 1. Filename & Identification Standards
 

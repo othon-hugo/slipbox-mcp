@@ -1,6 +1,6 @@
 ---
 name: slipbox-canvas
-description: Master standard and authoring guide for designing and generating well-structured Obsidian Canvas (.canvas) topic maps and visual knowledge graphs in the Slipbox maps/ directory. Covers integration with the slipbox-mcp create_canvas tool, vault-relative note embedding (notes/ and inbox/), deterministic layout mathematics, canonical 6-color state convention, four reusable Slipbox patterns (Topic MOC, Concept Pipeline, Taxonomy Hierarchy, Knowledge Gap Board), relationship edge labeling from wikilink backmatter, and pre-flight layout validation.
+description: Master standard and authoring guide for designing and generating well-structured Obsidian Canvas (.canvas) topic maps and visual knowledge graphs in the Slipbox maps/ directory. Covers integration with the Slipbox MCP create_canvas tool, vault-relative note embedding (notes/ and inbox/), deterministic layout mathematics, canonical 6-color state convention, four reusable Slipbox patterns (Topic MOC, Concept Pipeline, Taxonomy Hierarchy, Knowledge Gap Board), relationship edge labeling from wikilink backmatter, and pre-flight layout validation.
 ---
 
 # Slipbox Canvas
@@ -382,7 +382,7 @@ Used for visual research review and study planning. Compares:
 
 ## Part V — Slipbox MCP Tooling Workflow (`create_canvas`)
 
-When operating in a vault served by the `slipbox-mcp` server, always delegate canvas file creation to the MCP tool:
+When operating in a vault served by a configured Slipbox MCP server (check the vault's `AGENTS.md` for the registered server name if multiple Slipbox servers are connected), always delegate canvas file creation to the MCP tool:
 
 ### 1. Tool Call: `create_canvas`
 
@@ -432,7 +432,7 @@ When operating in a vault served by the `slipbox-mcp` server, always delegate ca
 - Automatically assigns slug and paths inside `maps/`.
 - Validates node structure, coordinates, and edge connections.
 - Injects canonical `metadata` dictionary into the JSON payload.
-- Automatically synchronizes with SQLite projector (`vault.db`) so the canvas is searchable via `search_notes` and traceable in vault stats.
+- Automatically synchronizes with SQLite projector (`.slipbox.db`) so the canvas is searchable via `search_notes` and traceable in vault stats.
 
 ### 3. Direct File Creation (Fallback Mode B)
 

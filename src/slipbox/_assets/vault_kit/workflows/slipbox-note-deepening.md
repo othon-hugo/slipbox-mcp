@@ -33,7 +33,7 @@ Before interrupting the user with questions, the agent must autonomously researc
 The agent must follow a **hybrid interaction model**:
 
 1. **Autonomous Proposal First**: Present the identified technical gaps along with concrete drafted solutions derived from research.
-2. **Targeted Inquiries Only**: Use the `ask_question` tool **strictly one question at a time**, reserved for:
+2. **Targeted Inquiries Only**: Ask the user **strictly one focused question at a time**, reserved for:
    - Genuine doctrinal or theoretical divergences (e.g., competing schools of thought).
    - Ambiguous boundary decisions (e.g., whether a specialized variant warrants its own atomic note).
    - Concrete application preferences (e.g., choosing x86-64 vs. AArch64 for assembly illustrations).

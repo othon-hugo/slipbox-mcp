@@ -12,6 +12,7 @@ from slipbox.application.services.kit_provisioning import (
     ConflictPolicy,
     InstallScope,
     KitInstallRequest,
+    KitRenderContext,
     apply_kit_plan,
     plan_kit_install,
 )
@@ -74,3 +75,41 @@ def test_apply_kit_plan_rolls_back_all_written_files_on_mid_write_failure(tmp_pa
 
     assert not (vault_dir / "AGENTS.md").exists()
     assert not (vault_dir / ".agents" / ".slipbox-manifest.json").exists()
+
+
+def test_full_vault_kit_install_renders_custom_binding_only_in_agents_md(tmp_path: Path) -> None:
+    # Arrange
+    vault_dir = tmp_path / "law-vault"
+    loader = VaultKitAssetLoader()
+    request = KitInstallRequest(
+        target_root=vault_dir,
+        scope=InstallScope.VAULT,
+        categories=VAULT_DEFAULT_CATEGORIES,
+        render_context=KitRenderContext(
+            server_name="slipbox-law",
+            vault_domain="Brazilian Constitutional Law",
+        ),
+    )
+
+    # Act
+    plan = plan_kit_install(request=request, catalog=loader)
+    result = apply_kit_plan(plan=plan)
+
+    # Assert
+    assert len(result.created) == 13
+    agents_content = (vault_dir / "AGENTS.md").read_text(encoding="utf-8")
+    assert "`slipbox-law`" in agents_content
+    assert "Brazilian Constitutional Law" in agents_content
+    assert "{{" not in agents_content
+    assert "[INSERT DOMAIN TOPIC HERE]" not in agents_content
+
+    for rel_path in result.created:
+        if rel_path == "AGENTS.md":
+            continue
+        asset_text = (vault_dir / rel_path).read_text(encoding="utf-8")
+        assert "{{" not in asset_text
+        assert "slipbox-law" not in asset_text
+        assert "vault.db" not in asset_text
+        assert "--sync-db" not in asset_text
+        assert "ask_question" not in asset_text
+        assert "find_by_name" not in asset_text

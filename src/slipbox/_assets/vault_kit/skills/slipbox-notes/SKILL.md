@@ -433,9 +433,9 @@ Core reference notes and encyclopedic pillars must have a **floor of 8,000 chara
 
 ## 7. Dual Execution Modes: MCP Tooling vs. Direct File Editing
 
-### Mode A: Via `slipbox-mcp` Tools (Recommended)
+### Mode A: Via Slipbox MCP Tools (Recommended)
 
-When operating in an active vault with the `slipbox-mcp` server running:
+When operating in an active vault with a configured Slipbox MCP server running (check the vault's `AGENTS.md` for the registered server name if multiple Slipbox servers are connected):
 
 1. **Capture**: Call `create_note(title, subtitle, body, language, tags, alias, link_block, glossary_block)`.
    - The tool automatically generates the 14-digit timestamp ID, formats frontmatter, and writes strictly to `inbox/`.

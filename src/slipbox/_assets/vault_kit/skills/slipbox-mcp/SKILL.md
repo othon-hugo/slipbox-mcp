@@ -1,13 +1,13 @@
 ---
 name: slipbox-mcp
-description: Use when managing, searching, creating, linking, unlinking, promoting, archiving, unarchiving, renaming, auditing, inspecting, or normalizing Zettelkasten knowledge notes, wikilinks, backlinks, tags, canvases, and slipbox vaults via the slipbox MCP tools.
+description: Use when managing, searching, creating, linking, unlinking, promoting, archiving, unarchiving, renaming, auditing, inspecting, or normalizing Zettelkasten knowledge notes, wikilinks, backlinks, tags, canvases, and Slipbox vaults via the configured Slipbox MCP server tools.
 ---
 
 # Slipbox MCP Skill (Beta)
 
 ## Overview
 
-The `slipbox-mcp` skill guides AI agents in managing a digital Zettelkasten / Slipbox knowledge base using domain-oriented MCP tools built with Clean Architecture. It strictly enforces atomic note principles, monotonic 14-digit timestamp identification (`YYYYMMDDHHMMSS`), YAML frontmatter integrity, abstract character constraints (100-300 characters), delimited metadata blocks, bidirectional wikilinking, Obsidian Canvas generation, permanent note specification audits, archive management, safe reference-preserving renaming, and AST-level markdown normalization.
+The `slipbox-mcp` skill guides AI agents in managing a digital Zettelkasten / Slipbox knowledge base using domain-oriented MCP tools exposed by the configured Slipbox MCP server (refer to the vault's `AGENTS.md` for the active server name when multiple Slipbox servers are connected). It strictly enforces atomic note principles, monotonic 14-digit timestamp identification (`YYYYMMDDHHMMSS`), YAML frontmatter integrity, abstract character constraints (100-300 characters), delimited metadata blocks, bidirectional wikilinking, Obsidian Canvas generation, permanent note specification audits, archive management, safe reference-preserving renaming, and AST-level markdown normalization.
 
 ## When to Use
 
@@ -32,7 +32,7 @@ Use this skill when:
 Do **NOT** use this skill for:
 
 - Generic project file editing outside the Slipbox vault folders (`inbox/`, `notes/`, `archive/`, `maps/`).
-- Directly editing SQLite read model files (`.slipbox.db`) with raw SQL or file tools. Always use MCP tools or CLI `--sync-db`.
+- Directly editing SQLite read model files (`.slipbox.db`) with raw SQL or file tools. Always use MCP tools (`sync_read_model`) or the administrative CLI (`slipbox-cli vault sync`).
 
 ## MCP Tools Quick Reference
 

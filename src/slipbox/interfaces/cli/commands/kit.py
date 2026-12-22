@@ -14,10 +14,12 @@ from slipbox.application.services.kit_provisioning import (
     InstallScope,
     KitInstallRequest,
     KitProvisioningError,
+    KitRenderContext,
     apply_kit_plan,
     inspect_kit_status,
     plan_kit_install,
 )
+from slipbox.application.services.mcp_config import DEFAULT_SERVER_NAME
 from slipbox.infrastructure.assets.loader import (
     AssetCategory,
     KitAssetLoadError,
@@ -69,6 +71,8 @@ def kit_status(
     path: Optional[Path] = typer.Option(None, "-p", "--path", help="Vault root directory (vault scope)."),
     client: Optional[ClientId] = typer.Option(None, "--client", help="Target client (global scope)."),
     include_rules: bool = typer.Option(False, "--include-rules", help="Include always-on rules in global scope."),
+    server_name: Optional[str] = typer.Option(None, "--server-name", help="Expected MCP server name in AGENTS.md (vault scope)."),
+    domain: Optional[str] = typer.Option(None, "--domain", help="Expected vault domain description in AGENTS.md (vault scope)."),
 ) -> None:
     """Compare installed assets against the packaged vault-kit version."""
     as_json = bool(ctx.obj.get("as_json", True))
@@ -79,6 +83,8 @@ def kit_status(
         client=client,
         include_rules=include_rules,
         force=False,
+        server_name=server_name,
+        domain=domain,
         as_json=as_json,
     )
     if request is None:
@@ -94,6 +100,7 @@ def kit_status(
         "manifest_present": report.manifest_present,
         "installed_version": report.installed_version,
         "current_version": report.current_version,
+        "render_context": report.render_context.to_dict() if report.render_context is not None else None,
         "up_to_date": list(report.up_to_date),
         "outdated": list(report.outdated),
         "missing": list(report.missing),
@@ -110,6 +117,8 @@ def kit_install(
     path: Optional[Path] = typer.Option(None, "-p", "--path", help="Vault root directory (vault scope)."),
     client: Optional[ClientId] = typer.Option(None, "--client", help="Target client (global scope)."),
     include_rules: bool = typer.Option(False, "--include-rules", help="Include always-on rules in global scope."),
+    server_name: Optional[str] = typer.Option(None, "--server-name", help="MCP server name bound into AGENTS.md (vault scope)."),
+    domain: Optional[str] = typer.Option(None, "--domain", help="Vault domain topic bound into AGENTS.md (vault scope)."),
     force: bool = typer.Option(False, "--force", help="Overwrite customized files after creating a timestamped backup."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview planned changes without writing to disk."),
 ) -> None:
@@ -122,6 +131,8 @@ def kit_install(
         client=client,
         include_rules=include_rules,
         force=force,
+        server_name=server_name,
+        domain=domain,
         as_json=as_json,
     )
     if request is None:
@@ -140,6 +151,7 @@ def kit_install(
     data = {
         "target_root": str(result.target_root),
         "manifest_path": str(result.manifest_path),
+        "render_context": plan.render_context.to_dict() if plan.render_context is not None else None,
         "created": list(result.created),
         "updated": list(result.updated),
         "unchanged": list(result.unchanged),
@@ -160,23 +172,65 @@ def _build_install_request_or_exit(
     client: ClientId | None,
     include_rules: bool,
     force: bool,
+    server_name: str | None,
+    domain: str | None,
     as_json: bool,
 ) -> KitInstallRequest | None:
     conflict_policy = ConflictPolicy.OVERWRITE_WITH_BACKUP if force else ConflictPolicy.SKIP_WITH_WARNING
 
     if scope == InstallScope.VAULT:
         vault_root = _resolve_vault_root(ctx=ctx, path=path)
+        render_context = _build_render_context_or_exit(server_name=server_name, domain=domain, as_json=as_json)
         return KitInstallRequest(
             target_root=vault_root,
             scope=InstallScope.VAULT,
             categories=VAULT_DEFAULT_CATEGORIES,
             conflict_policy=conflict_policy,
+            render_context=render_context,
         )
+
+    _reject_vault_only_options_for_global(server_name=server_name, domain=domain, as_json=as_json)
 
     return _build_global_install_request(
         client=client,
         include_rules=include_rules,
         conflict_policy=conflict_policy,
+        as_json=as_json,
+    )
+
+
+def _build_render_context_or_exit(
+    server_name: str | None,
+    domain: str | None,
+    as_json: bool,
+) -> KitRenderContext | None:
+    if server_name is None and domain is None:
+        return None
+
+    try:
+        return KitRenderContext(
+            server_name=server_name if server_name is not None else DEFAULT_SERVER_NAME,
+            vault_domain=domain,
+        )
+    except ValueError as exc:
+        _fail_with_hint(
+            message=str(exc),
+            hint="Pass a valid --server-name matching [a-zA-Z0-9][a-zA-Z0-9._-]{0,63}.",
+            as_json=as_json,
+        )
+
+
+def _reject_vault_only_options_for_global(
+    server_name: str | None,
+    domain: str | None,
+    as_json: bool,
+) -> None:
+    if server_name is None and domain is None:
+        return
+
+    _fail_with_hint(
+        message="Options '--server-name' and '--domain' are only supported for '--scope vault'.",
+        hint="Global kit assets are server-agnostic and shared across all vaults. Configure per-vault bindings via 'slipbox-cli kit install --scope vault -p <vault> --server-name <name>'.",
         as_json=as_json,
     )
 

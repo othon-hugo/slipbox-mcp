@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -11,6 +12,10 @@ from pathlib import Path
 from typing import Final, Protocol
 
 from slipbox import __version__
+from slipbox.application.services.mcp_config import (
+    DEFAULT_SERVER_NAME,
+    SERVER_NAME_PATTERN,
+)
 from slipbox.infrastructure.assets.loader import (
     AGENTS_TEMPLATE_FILENAME,
     AssetCategory,
@@ -25,6 +30,10 @@ from slipbox.infrastructure.filesystem.atomic_io import (
 )
 
 MANIFEST_SCHEMA_VERSION: Final[int] = 1
+DEFAULT_VAULT_DOMAIN: Final[str] = "this vault's configured knowledge domain"
+TEMPLATE_TOKEN_PATTERN: Final[re.Pattern[str]] = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
+TOKEN_MCP_SERVER_NAME: Final[str] = "MCP_SERVER_NAME"
+TOKEN_VAULT_DOMAIN: Final[str] = "VAULT_DOMAIN"
 VAULT_AGENTS_PREFIX: Final[str] = ".agents"
 VAULT_AGENTS_MD_FILENAME: Final[str] = "AGENTS.md"
 VAULT_MANIFEST_RELATIVE_PATH: Final[str] = ".agents/.slipbox-manifest.json"
@@ -40,6 +49,7 @@ VAULT_DEFAULT_CATEGORIES: Final[tuple[AssetCategory, ...]] = (
 __all__ = [
     "AssetCatalogPort",
     "ConflictPolicy",
+    "DEFAULT_VAULT_DOMAIN",
     "FileAction",
     "GLOBAL_MANIFEST_RELATIVE_PATH",
     "InstallScope",
@@ -48,6 +58,7 @@ __all__ = [
     "KitProvisionPlan",
     "KitProvisionResult",
     "KitProvisioningError",
+    "KitRenderContext",
     "KitStatusReport",
     "MANIFEST_SCHEMA_VERSION",
     "PlannedFileOp",
@@ -56,6 +67,7 @@ __all__ = [
     "apply_kit_plan",
     "inspect_kit_status",
     "plan_kit_install",
+    "render_kit_template",
 ]
 
 
@@ -103,6 +115,34 @@ class KitProvisioningError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class KitRenderContext:
+    """Vault-specific binding parameters rendered into AGENTS.template.md."""
+
+    server_name: str = DEFAULT_SERVER_NAME
+    vault_domain: str | None = None
+
+    def __post_init__(self) -> None:
+        if not SERVER_NAME_PATTERN.match(self.server_name):
+            raise ValueError(f"Invalid MCP server name '{self.server_name}'. Use 1-64 characters starting with alphanumeric and containing only letters, digits, '.', '_', or '-'.")
+
+        if self.vault_domain is not None:
+            cleaned = self.vault_domain.strip()
+            object.__setattr__(self, "vault_domain", cleaned or None)
+
+    @property
+    def effective_domain(self) -> str:
+        """Returns the configured domain or the neutral default description."""
+        return self.vault_domain or DEFAULT_VAULT_DOMAIN
+
+    def to_dict(self) -> dict[str, str | None]:
+        """Serializes render context into a JSON-compatible mapping."""
+        return {
+            "server_name": self.server_name,
+            "vault_domain": self.vault_domain,
+        }
+
+
+@dataclass(frozen=True)
 class KitInstallRequest:
     """Immutable parameter struct describing a kit provisioning or status request."""
 
@@ -111,10 +151,14 @@ class KitInstallRequest:
     categories: tuple[AssetCategory, ...]
     conflict_policy: ConflictPolicy = ConflictPolicy.SKIP_WITH_WARNING
     client_id: ClientId | None = None
+    render_context: KitRenderContext | None = None
 
     def __post_init__(self) -> None:
         if self.scope == InstallScope.GLOBAL and self.client_id is None:
             raise ValueError("KitInstallRequest: 'client_id' is required for global scope.")
+
+        if self.scope == InstallScope.GLOBAL and self.render_context is not None:
+            raise ValueError("KitInstallRequest: 'render_context' is only supported for vault scope.")
 
         object.__setattr__(self, "target_root", self.target_root.resolve())
 
@@ -134,6 +178,7 @@ class KitManifest:
     schema_version: int
     package_version: str
     files: dict[str, str]
+    render_context: KitRenderContext | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +204,7 @@ class KitProvisionPlan:
     operations: tuple[PlannedFileOp, ...]
     existing_manifest_files: dict[str, str]
     warnings: tuple[str, ...]
+    render_context: KitRenderContext | None = None
 
     @property
     def has_mutations(self) -> bool:
@@ -194,6 +240,29 @@ class KitStatusReport:
     missing: tuple[str, ...]
     customized: tuple[str, ...]
     orphaned_manifest_entries: tuple[str, ...]
+    render_context: KitRenderContext | None = None
+
+
+def render_kit_template(content: str, context: KitRenderContext) -> str:
+    """Renders vault-specific template placeholders fail-closed."""
+    tokens: dict[str, str] = {
+        TOKEN_MCP_SERVER_NAME: context.server_name,
+        TOKEN_VAULT_DOMAIN: context.effective_domain,
+    }
+
+    def _replace(match: re.Match[str]) -> str:
+        token_name = match.group(1)
+        if token_name not in tokens:
+            raise KitProvisioningError(
+                operation="render_template",
+                target_path=Path(AGENTS_TEMPLATE_FILENAME),
+                message=f"Unknown template placeholder '{{{{{token_name}}}}}' in '{AGENTS_TEMPLATE_FILENAME}'.",
+                actionable_hint="Use only supported placeholders: {{MCP_SERVER_NAME}} and {{VAULT_DOMAIN}}.",
+            )
+
+        return tokens[token_name]
+
+    return TEMPLATE_TOKEN_PATTERN.sub(_replace, content)
 
 
 def plan_kit_install(
@@ -210,6 +279,7 @@ def plan_kit_install(
     )
     manifest = _load_manifest_or_none(manifest_path=manifest_path)
     manifest_files = dict(manifest.files) if manifest is not None else {}
+    effective_context = _resolve_effective_render_context(request=request, manifest=manifest)
 
     selected_assets = [asset for asset in catalog.list_assets() if asset.category in request.categories]
     operations: list[PlannedFileOp] = []
@@ -220,6 +290,7 @@ def plan_kit_install(
             asset=asset,
             request=request,
             manifest_files=manifest_files,
+            render_context=effective_context,
         )
         operations.append(op)
 
@@ -233,6 +304,7 @@ def plan_kit_install(
         operations=tuple(operations),
         existing_manifest_files=manifest_files,
         warnings=tuple(warnings),
+        render_context=effective_context,
     )
 
 
@@ -279,6 +351,7 @@ def inspect_kit_status(
         missing=_collect_paths_by_action(operations=plan.operations, action=FileAction.CREATE),
         customized=_collect_paths_by_action(operations=plan.operations, action=FileAction.CONFLICT_SKIP),
         orphaned_manifest_entries=orphans,
+        render_context=plan.render_context,
     )
 
 
@@ -321,12 +394,70 @@ def _parse_manifest_dict(raw: object, manifest_path: Path) -> KitManifest:
         )
 
     validated_files = _validate_manifest_file_map(files_obj=files_obj, manifest_path=manifest_path)
+    parsed_context = _parse_manifest_render_context(
+        raw_context=raw.get("render_context"),
+        manifest_path=manifest_path,
+    )
 
     return KitManifest(
         schema_version=schema_version,
         package_version=package_version,
         files=validated_files,
+        render_context=parsed_context,
     )
+
+
+def _parse_manifest_render_context(
+    raw_context: object,
+    manifest_path: Path,
+) -> KitRenderContext | None:
+    if raw_context is None:
+        return None
+
+    if not isinstance(raw_context, dict):
+        raise KitProvisioningError(
+            operation="parse_manifest",
+            target_path=manifest_path,
+            message=f"Manifest file '{manifest_path}' has an invalid 'render_context' object.",
+            actionable_hint="Fix or remove the corrupted manifest file before re-running kit install.",
+        )
+
+    server_name = raw_context.get("server_name")
+    vault_domain = raw_context.get("vault_domain")
+
+    if not isinstance(server_name, str) or (vault_domain is not None and not isinstance(vault_domain, str)):
+        raise KitProvisioningError(
+            operation="parse_manifest",
+            target_path=manifest_path,
+            message=f"Manifest file '{manifest_path}' has invalid 'render_context' field types.",
+            actionable_hint="Fix or remove the corrupted manifest file before re-running kit install.",
+        )
+
+    try:
+        return KitRenderContext(server_name=server_name, vault_domain=vault_domain)
+    except ValueError as exc:
+        raise KitProvisioningError(
+            operation="parse_manifest",
+            target_path=manifest_path,
+            message=f"Manifest file '{manifest_path}' contains invalid render_context values: {exc}",
+            actionable_hint="Fix or remove the corrupted manifest file before re-running kit install.",
+        ) from exc
+
+
+def _resolve_effective_render_context(
+    request: KitInstallRequest,
+    manifest: KitManifest | None,
+) -> KitRenderContext | None:
+    if request.scope == InstallScope.GLOBAL:
+        return None
+
+    if request.render_context is not None:
+        return request.render_context
+
+    if manifest is not None and manifest.render_context is not None:
+        return manifest.render_context
+
+    return KitRenderContext()
 
 
 def _validate_manifest_file_map(files_obj: dict[object, object], manifest_path: Path) -> dict[str, str]:
@@ -349,13 +480,18 @@ def _plan_single_asset(
     asset: KitAsset,
     request: KitInstallRequest,
     manifest_files: dict[str, str],
+    render_context: KitRenderContext | None,
 ) -> PlannedFileOp:
     dest_rel = _resolve_destination_relative_path(asset=asset, scope=request.scope)
     dest_path = safe_resolve_relative_path(vault_root=request.target_root, relative_path=dest_rel)
+    materialized_content, materialized_sha256 = _materialize_asset_content(
+        asset=asset,
+        render_context=render_context,
+    )
     action, warning = _decide_file_action(
         dest_rel=dest_rel,
         dest_path=dest_path,
-        asset_sha256=asset.sha256,
+        asset_sha256=materialized_sha256,
         manifest_files=manifest_files,
         conflict_policy=request.conflict_policy,
     )
@@ -365,10 +501,23 @@ def _plan_single_asset(
         destination_relative_path=dest_rel,
         destination_path=dest_path,
         action=action,
-        content=asset.content,
-        sha256=asset.sha256,
+        content=materialized_content,
+        sha256=materialized_sha256,
         warning=warning,
     )
+
+
+def _materialize_asset_content(
+    asset: KitAsset,
+    render_context: KitRenderContext | None,
+) -> tuple[str, str]:
+    if asset.category != AssetCategory.TEMPLATE or render_context is None:
+        return asset.content, asset.sha256
+
+    rendered = render_kit_template(content=asset.content, context=render_context)
+    digest = hashlib.sha256(rendered.encode("utf-8")).hexdigest()
+
+    return rendered, digest
 
 
 def _resolve_destination_relative_path(asset: KitAsset, scope: InstallScope) -> str:
@@ -445,11 +594,13 @@ def _write_plan_atomically(
             elif op.action == FileAction.UNCHANGED:
                 updated_manifest_files[op.destination_relative_path] = op.sha256
 
-        manifest_payload = {
+        manifest_payload: dict[str, object] = {
             "schema_version": MANIFEST_SCHEMA_VERSION,
             "package_version": __version__,
             "files": dict(sorted(updated_manifest_files.items())),
         }
+        if plan.render_context is not None:
+            manifest_payload["render_context"] = plan.render_context.to_dict()
         manifest_text = json.dumps(manifest_payload, indent=2, ensure_ascii=False) + "\n"
         atomic_ctx.write(target_path=plan.manifest_path, content=manifest_text)
 

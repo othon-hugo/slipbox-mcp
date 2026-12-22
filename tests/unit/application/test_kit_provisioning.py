@@ -9,15 +9,18 @@ from pathlib import Path
 import pytest
 
 from slipbox.application.services.kit_provisioning import (
+    DEFAULT_VAULT_DOMAIN,
     VAULT_DEFAULT_CATEGORIES,
     ConflictPolicy,
     FileAction,
     InstallScope,
     KitInstallRequest,
     KitProvisioningError,
+    KitRenderContext,
     apply_kit_plan,
     inspect_kit_status,
     plan_kit_install,
+    render_kit_template,
 )
 from slipbox.infrastructure.assets.loader import AssetCategory, KitAsset
 from slipbox.infrastructure.clients.registry import ClientId
@@ -180,3 +183,137 @@ def test_inspect_kit_status_reports_customized_and_missing_files(tmp_path: Path)
     assert report.manifest_present is False
     assert report.customized == ("skills/slipbox-mcp/SKILL.md",)
     assert report.missing == ("skills/slipbox-notes/SKILL.md",)
+
+
+def test_render_kit_template_substitutes_known_tokens_and_uses_default_domain() -> None:
+    # Arrange
+    template = "Server: {{MCP_SERVER_NAME}}\nDomain: {{VAULT_DOMAIN}}\n"
+    context = KitRenderContext(server_name="slipbox-law")
+
+    # Act
+    rendered = render_kit_template(content=template, context=context)
+
+    # Assert
+    assert rendered == f"Server: slipbox-law\nDomain: {DEFAULT_VAULT_DOMAIN}\n"
+
+
+def test_render_kit_template_fails_closed_on_unknown_token() -> None:
+    # Arrange
+    template = "Server: {{MCP_SERVER_NAME}}\nUnknown: {{UNSUPPORTED_TOKEN}}\n"
+    context = KitRenderContext(server_name="slipbox-law")
+
+    # Act & Assert
+    with pytest.raises(KitProvisioningError) as exc_info:
+        render_kit_template(content=template, context=context)
+
+    assert exc_info.value.operation == "render_template"
+    assert "UNSUPPORTED_TOKEN" in exc_info.value.message
+
+
+def test_kit_render_context_rejects_invalid_server_name() -> None:
+    # Act & Assert
+    with pytest.raises(ValueError, match="Invalid MCP server name"):
+        KitRenderContext(server_name="bad server name!")
+
+
+def test_kit_install_request_rejects_render_context_for_global_scope(tmp_path: Path) -> None:
+    # Act & Assert
+    with pytest.raises(ValueError, match="vault scope"):
+        KitInstallRequest(
+            target_root=tmp_path / "global",
+            scope=InstallScope.GLOBAL,
+            categories=(AssetCategory.SKILL,),
+            client_id=ClientId.CURSOR,
+            render_context=KitRenderContext(server_name="slipbox-work"),
+        )
+
+
+def test_plan_and_apply_persists_render_context_and_reuses_it_on_subsequent_runs(tmp_path: Path) -> None:
+    # Arrange
+    vault_dir = tmp_path / "vault"
+    catalog = _StubCatalog(
+        assets=(
+            _make_asset(
+                logical_path="AGENTS.template.md",
+                category=AssetCategory.TEMPLATE,
+                content="Server={{MCP_SERVER_NAME}} Domain={{VAULT_DOMAIN}}\n",
+            ),
+            _make_asset(
+                logical_path="rules/slipbox-atomicity.md",
+                category=AssetCategory.RULE,
+                content="Literal {{MCP_SERVER_NAME}} untouched in non-template\n",
+            ),
+        )
+    )
+    initial_request = KitInstallRequest(
+        target_root=vault_dir,
+        scope=InstallScope.VAULT,
+        categories=VAULT_DEFAULT_CATEGORIES,
+        render_context=KitRenderContext(server_name="slipbox-law", vault_domain="Constitutional Law"),
+    )
+
+    # Act
+    apply_kit_plan(plan=plan_kit_install(request=initial_request, catalog=catalog))
+    followup_request = KitInstallRequest(
+        target_root=vault_dir,
+        scope=InstallScope.VAULT,
+        categories=VAULT_DEFAULT_CATEGORIES,
+    )
+    followup_plan = plan_kit_install(request=followup_request, catalog=catalog)
+    status = inspect_kit_status(request=followup_request, catalog=catalog)
+
+    # Assert
+    assert (vault_dir / "AGENTS.md").read_text(encoding="utf-8") == "Server=slipbox-law Domain=Constitutional Law\n"
+    assert (vault_dir / ".agents" / "rules" / "slipbox-atomicity.md").read_text(encoding="utf-8") == ("Literal {{MCP_SERVER_NAME}} untouched in non-template\n")
+    assert followup_plan.has_mutations is False
+    assert status.up_to_date == ("AGENTS.md", ".agents/rules/slipbox-atomicity.md")
+    assert status.render_context == KitRenderContext(server_name="slipbox-law", vault_domain="Constitutional Law")
+
+
+def test_plan_updates_agents_md_when_server_name_changes_and_skips_when_customized(tmp_path: Path) -> None:
+    # Arrange
+    vault_dir = tmp_path / "vault"
+    catalog = _StubCatalog(
+        assets=(
+            _make_asset(
+                logical_path="AGENTS.template.md",
+                category=AssetCategory.TEMPLATE,
+                content="Server={{MCP_SERVER_NAME}}\n",
+            ),
+        )
+    )
+    req_a = KitInstallRequest(
+        target_root=vault_dir,
+        scope=InstallScope.VAULT,
+        categories=(AssetCategory.TEMPLATE,),
+        render_context=KitRenderContext(server_name="slipbox-a"),
+    )
+    apply_kit_plan(plan=plan_kit_install(request=req_a, catalog=catalog))
+
+    # Act (re-render to slipbox-b without manual edits)
+    req_b = KitInstallRequest(
+        target_root=vault_dir,
+        scope=InstallScope.VAULT,
+        categories=(AssetCategory.TEMPLATE,),
+        render_context=KitRenderContext(server_name="slipbox-b"),
+    )
+    update_result = apply_kit_plan(plan=plan_kit_install(request=req_b, catalog=catalog))
+
+    # Assert
+    assert update_result.updated == ("AGENTS.md",)
+    assert (vault_dir / "AGENTS.md").read_text(encoding="utf-8") == "Server=slipbox-b\n"
+
+    # Arrange (manual edit on disk)
+    (vault_dir / "AGENTS.md").write_text("manual user override\n", encoding="utf-8")
+    req_c = KitInstallRequest(
+        target_root=vault_dir,
+        scope=InstallScope.VAULT,
+        categories=(AssetCategory.TEMPLATE,),
+        render_context=KitRenderContext(server_name="slipbox-c"),
+    )
+
+    # Act
+    conflict_plan = plan_kit_install(request=req_c, catalog=catalog)
+
+    # Assert
+    assert conflict_plan.operations[0].action == FileAction.CONFLICT_SKIP
