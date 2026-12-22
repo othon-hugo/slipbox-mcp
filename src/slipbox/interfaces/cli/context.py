@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
+
+import typer
 
 from slipbox.infrastructure.config import SlipboxConfig
 from slipbox.infrastructure.database.connection import DatabaseConnectionManager
@@ -35,3 +38,16 @@ def build_context(path: Path | None) -> CliContext:
         initialize_schema(connection=conn)
     query_service = SQLiteQueryService(connection_manager=conn_mgr)
     return CliContext(config=config, note_repository=note_repository, query_service=query_service)
+
+
+def get_cli_context(ctx: typer.Context) -> CliContext:
+    """Lazily builds and caches CliContext only for commands that require a vault."""
+    existing = ctx.obj.get("context")
+    if isinstance(existing, CliContext):
+        return existing
+
+    vault_path = cast(Path | None, ctx.obj.get("vault_path"))
+    built = build_context(path=vault_path)
+    ctx.obj["context"] = built
+
+    return built

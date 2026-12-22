@@ -6,15 +6,15 @@ import typer
 
 from slipbox.application.dtos import ToolResult
 from slipbox.application.services.normalization import NormalizeVaultFilenamesUseCase
-from slipbox.interfaces.cli.context import CliContext
+from slipbox.application.services.sync import sync_database
+from slipbox.interfaces.cli.context import CliContext, get_cli_context
 from slipbox.interfaces.cli.output import print_error, print_result
-from slipbox.interfaces.mcp.entrypoint import sync_database
 
 vault_app = typer.Typer(name="vault", help="Vault-level administrative commands.", no_args_is_help=True)
 
 
 def _get_ctx(ctx: typer.Context) -> tuple[CliContext, bool]:
-    return ctx.obj["context"], ctx.obj["as_json"]
+    return get_cli_context(ctx=ctx), ctx.obj["as_json"]
 
 
 @vault_app.command("sync")

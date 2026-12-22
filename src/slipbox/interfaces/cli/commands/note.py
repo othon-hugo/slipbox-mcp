@@ -12,14 +12,14 @@ from slipbox.application.queries.audit import (
     AuditFrontmatterUseCase,
     AuditNoteUseCase,
 )
-from slipbox.interfaces.cli.context import CliContext
+from slipbox.interfaces.cli.context import CliContext, get_cli_context
 from slipbox.interfaces.cli.output import print_error, print_result
 
 note_app = typer.Typer(name="note", help="Note inspection and audit commands.", no_args_is_help=True)
 
 
 def _get_ctx(ctx: typer.Context) -> tuple[CliContext, bool]:
-    return ctx.obj["context"], ctx.obj["as_json"]
+    return get_cli_context(ctx=ctx), ctx.obj["as_json"]
 
 
 @note_app.command("audit")

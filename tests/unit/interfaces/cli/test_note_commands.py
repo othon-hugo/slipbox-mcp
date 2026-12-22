@@ -21,7 +21,7 @@ def _mock_ctx():
 
 def test_note_audit_returns_json(tmp_path):
     expected = ToolResult(success=True, data={"id": "20260908120000", "is_satisfied": False, "violations": [], "warnings": []})
-    with patch("slipbox.interfaces.cli.app.build_context", return_value=_mock_ctx()):
+    with patch("slipbox.interfaces.cli.context.build_context", return_value=_mock_ctx()):
         with patch("slipbox.interfaces.cli.commands.note.AuditNoteUseCase") as mock_uc:
             mock_uc.return_value.execute.return_value = expected
             result = runner.invoke(app, ["-p", str(tmp_path), "note", "audit", "20260908120000"])
@@ -33,7 +33,7 @@ def test_note_audit_returns_json(tmp_path):
 
 def test_note_audit_frontmatter_returns_json(tmp_path):
     expected = ToolResult(success=True, data={"id": "20260908120000", "issues": []})
-    with patch("slipbox.interfaces.cli.app.build_context", return_value=_mock_ctx()):
+    with patch("slipbox.interfaces.cli.context.build_context", return_value=_mock_ctx()):
         with patch("slipbox.interfaces.cli.commands.note.AuditFrontmatterUseCase") as mock_uc:
             mock_uc.return_value.execute.return_value = expected
             result = runner.invoke(app, ["-p", str(tmp_path), "note", "audit-frontmatter", "20260908120000"])
@@ -44,7 +44,7 @@ def test_note_audit_frontmatter_returns_json(tmp_path):
 
 def test_note_audit_backmatter_returns_json(tmp_path):
     expected = ToolResult(success=True, data={"id": "20260908120000", "issues": []})
-    with patch("slipbox.interfaces.cli.app.build_context", return_value=_mock_ctx()):
+    with patch("slipbox.interfaces.cli.context.build_context", return_value=_mock_ctx()):
         with patch("slipbox.interfaces.cli.commands.note.AuditBackmatterUseCase") as mock_uc:
             mock_uc.return_value.execute.return_value = expected
             result = runner.invoke(app, ["-p", str(tmp_path), "note", "audit-backmatter", "20260908120000"])
@@ -55,7 +55,7 @@ def test_note_audit_backmatter_returns_json(tmp_path):
 
 def test_note_audit_refs_returns_json(tmp_path):
     expected = ToolResult(success=True, data={"broken_references": [], "broken_references_count": 0})
-    with patch("slipbox.interfaces.cli.app.build_context", return_value=_mock_ctx()):
+    with patch("slipbox.interfaces.cli.context.build_context", return_value=_mock_ctx()):
         with patch("slipbox.interfaces.cli.commands.note.AuditFileReferencesUseCase") as mock_uc:
             mock_uc.return_value.execute.return_value = expected
             result = runner.invoke(app, ["-p", str(tmp_path), "note", "audit-refs"])

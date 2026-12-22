@@ -7,7 +7,7 @@ from typing import Optional
 
 import typer
 
-from slipbox.interfaces.cli.context import build_context
+from slipbox.infrastructure.config import CANONICAL_VAULT_ENV_VAR
 
 app = typer.Typer(
     name="slipbox-cli",
@@ -19,17 +19,28 @@ app = typer.Typer(
 @app.callback()
 def root_callback(
     ctx: typer.Context,
-    path: Optional[Path] = typer.Option(None, "-p", "--path", envvar="VAULT_PATH", metavar="VAULT_PATH", help="Path to the vault root directory."),
+    path: Optional[Path] = typer.Option(
+        None,
+        "-p",
+        "--path",
+        envvar=[CANONICAL_VAULT_ENV_VAR],
+        metavar="VAULT_PATH",
+        help="Path to the vault root directory (default: SLIPBOX_PATH env var or cwd).",
+    ),
     as_json: bool = typer.Option(True, "--json/--no-json", help="Emit output as JSON (default) or plain text."),
 ) -> None:
-    """Slipbox administrative CLI. Set VAULT_PATH env var or pass -p to every command."""
+    """Slipbox administrative CLI. Set SLIPBOX_PATH or pass -p for vault commands."""
     ctx.ensure_object(dict)
-    ctx.obj["context"] = build_context(path=path)
+    ctx.obj["vault_path"] = path
     ctx.obj["as_json"] = as_json
 
 
+from slipbox.interfaces.cli.commands.kit import kit_app  # noqa: E402
+from slipbox.interfaces.cli.commands.mcp_setup import mcp_app  # noqa: E402
 from slipbox.interfaces.cli.commands.note import note_app  # noqa: E402
 from slipbox.interfaces.cli.commands.vault import vault_app  # noqa: E402
 
 app.add_typer(vault_app)
 app.add_typer(note_app)
+app.add_typer(kit_app)
+app.add_typer(mcp_app)
